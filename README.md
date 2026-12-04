@@ -11,13 +11,14 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 ### Roles
 | Rol | Qué puede hacer |
 |---|---|
-| **Admin (maestro)** | Todo lo del técnico, más registrar, editar y eliminar usuarios |
-| **Técnico** | Ver, filtrar, editar, asignar, cerrar y eliminar tickets; exportar a CSV |
-| **Usuario de departamento** | Levantar tickets y ver solo los suyos en "Mis tickets" |
+| **Admin (maestro)** | Todo lo del técnico, más registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario |
+| **Técnico** | Ver, filtrar, editar, asignar, cerrar y eliminar tickets; exportar a CSV; levantar tickets solo a su nombre |
+| **Usuario de departamento** | Levantar tickets a su nombre y ver solo los suyos en "Mis tickets" |
 
 ### Tickets
-- Alta de tickets con título, descripción, categoría y prioridad (también sin cuenta)
-- Folio automático (MAT-001, MAT-002…) y aviso de confirmación
+- Alta de tickets con título, descripción, categoría y prioridad (requiere iniciar sesión)
+- El ticket queda a nombre del usuario en sesión; solo el admin puede registrarlo a nombre de otra persona
+- Folio automático (MAT-001, MAT-002…)
 - Estados: Abierto → En proceso → Resuelto → Cerrado
 - Asignación a técnicos registrados
 - Edición y eliminación de tickets
@@ -38,7 +39,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 - El técnico puede aplicar la sugerencia con un clic
 
 ### Usuarios y seguridad
-- Inicio y cierre de sesión; páginas protegidas por rol
+- Inicio y cierre de sesión; todas las páginas, incluido el alta de tickets, requieren sesión y están protegidas por rol
 - Contraseñas guardadas como hash (Werkzeug), nunca en texto plano
 - Registro con nombre, apellidos, correo, rol y departamento
 - Usuario de acceso generado automáticamente (ej. `luis.ga`) sin duplicados
@@ -114,6 +115,7 @@ Abre en el navegador la dirección local que muestra la terminal (puerto 5000). 
 mesa-ayuda/
 ├── app.py                  # Rutas, roles, SLA, IA y lógica
 ├── crear_usuario.py        # Alta de la primera cuenta desde la terminal
+├── hacer_maestro.py        # Convierte una cuenta en admin (maestro)
 ├── MesaAyudaTI.spec        # Configuración de PyInstaller
 ├── requirements.txt        # Dependencias
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
