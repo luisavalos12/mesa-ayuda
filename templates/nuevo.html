@@ -20,7 +20,7 @@
         <label class="form-label">Descripción del problema</label>
         <textarea name="descripcion" class="form-control" rows="4" required></textarea>
       </div>
-      {% if session.get('rol') != 'usuario' %}
+      {% if session.get('rol') == 'admin' %}
       <div class="mb-3">
         <label class="form-label">Usuario que reporta</label>
         <input name="usuario" class="form-control" required>
@@ -47,11 +47,7 @@
         </div>
       </div>
       <button class="btn btn-primary">Crear ticket</button>
-      {% if session.get('usuario_id') %}
-<a href="{{ url_for('inicio') }}" class="btn btn-link">Cancelar</a>
-{% else %}
-<a href="{{ url_for('login') }}" class="btn btn-link">Cancelar</a>
-{% endif %}
+      <a href="{{ url_for('inicio') }}" class="btn btn-link">Cancelar</a>
 
     </form>
   </div>

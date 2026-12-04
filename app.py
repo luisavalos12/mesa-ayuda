@@ -225,34 +225,32 @@ def inicio():
 
 
 @app.route("/nuevo", methods=["GET", "POST"])
+@login_requerido
 def nuevo():
-    # Público: cualquier usuario puede reportar un problema
+    # Solo usuarios con sesión pueden crear tickets
     if request.method == "POST":
-     titulo = request.form.get("titulo", "").strip()
-     descripcion = request.form.get("descripcion", "").strip()
-     usuario = request.form.get("usuario", "").strip()
-     if session.get("rol") == "usuario":
-        usuario = session["nombre"]
-     categoria = request.form.get("categoria", "")
-     prioridad = request.form.get("prioridad", "")
-     if not titulo or not descripcion or not usuario:
-        flash("Faltan datos: título, descripción y usuario son obligatorios.")
-        return redirect(url_for("nuevo"))
-     if categoria not in CATEGORIAS or prioridad not in PRIORIDADES:
-        flash("Categoría o prioridad no válida.")
-        return redirect(url_for("nuevo"))
-     with conectar() as con:
-            cur = con.execute(
+        titulo = request.form.get("titulo", "").strip()
+        descripcion = request.form.get("descripcion", "").strip()
+        # Solo el admin puede registrar un ticket a nombre de otro usuario
+        if session.get("rol") == "admin":
+            usuario = request.form.get("usuario", "").strip()
+        else:
+            usuario = session["nombre"]
+        categoria = request.form.get("categoria", "")
+        prioridad = request.form.get("prioridad", "")
+        if not titulo or not descripcion or not usuario:
+            flash("Faltan datos: título, descripción y usuario son obligatorios.")
+            return redirect(url_for("nuevo"))
+        if categoria not in CATEGORIAS or prioridad not in PRIORIDADES:
+            flash("Categoría o prioridad no válida.")
+            return redirect(url_for("nuevo"))
+        with conectar() as con:
+            con.execute(
                 "INSERT INTO tickets (titulo, descripcion, usuario, categoria, prioridad, creado) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (titulo, descripcion, usuario, categoria, prioridad, ahora()),
-
             )
-            nuevo_id = cur.lastrowid
-     if "usuario_id" in session:
         return redirect(url_for("inicio"))
-     flash(f"Tu ticket MAT-{nuevo_id:03d} fue registrado. Un técnico lo revisará pronto.")
-     return redirect(url_for("nuevo"))
     return render_template("nuevo.html")
 
 
