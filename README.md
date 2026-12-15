@@ -86,6 +86,43 @@ venv\Scripts\activate        # En Windows
 # source venv/bin/activate   # En Linux o Mac
 pip install -r requirements.txt
 ```
+### Opción 3: servidor Linux propio (producción)
+
+También lo despliego en un servidor **Ubuntu Server 26.04 LTS** que administro yo mismo (máquina virtual en VirtualBox), publicado en internet con **Cloudflare Tunnel**.
+
+```
+Internet → Cloudflare Tunnel → Nginx (puerto 80) → Gunicorn (127.0.0.1:8000) → Flask + SQLite
+```
+
+**Qué configuré:**
+
+- Acceso remoto por **SSH con llave ed25519**
+- Disco ampliado con **LVM** (`lvextend`)
+- Sistema actualizado con `apt` y zona horaria `America/Mexico_City`
+- **Gunicorn** como servicio de **systemd** (`mesa-ayuda.service`), con arranque automático, reinicio si falla y `SECRET_KEY` propia en una variable de entorno
+- **Nginx** como proxy inverso en el puerto 80
+- **cloudflared** como servicio (`tunel-mesa.service`) para publicar la app sin abrir puertos en el router
+- **Respaldo automático** de `tickets.db` con `cron` todos los días a las 9 p. m. y al encender el servidor; guarda los últimos 14 días
+
+**Comandos útiles:**
+
+```bash
+systemctl status mesa-ayuda     # Estado de la app
+systemctl status tunel-mesa     # Estado del túnel
+journalctl -u mesa-ayuda -f     # Ver registros en vivo
+sudo nginx -t                   # Revisar la configuración de Nginx
+ls -lh ~/respaldos              # Ver respaldos de la base de datos
+```
+
+**Actualizar la app en el servidor:**
+
+```bash
+cd ~/mesa-ayuda
+git pull
+sudo systemctl restart mesa-ayuda
+```
+
+> El túnel rápido de Cloudflare genera una dirección `trycloudflare.com` nueva cada vez que arranca, así que es para demostraciones. Para una dirección fija se necesita un túnel con nombre y un dominio propio.
 
 Crea la primera cuenta (la contraseña no se ve al escribir):
 
