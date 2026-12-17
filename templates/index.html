@@ -55,6 +55,26 @@
   </div>
   {% endfor %}
 </div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center">Por estado</h6>
+      <canvas id="graficaEstado"></canvas>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center">Por prioridad</h6>
+      <canvas id="graficaPrioridad"></canvas>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center">Por categoría</h6>
+      <canvas id="graficaCategoria"></canvas>
+    </div>
+  </div>
+</div>
 {% if total_vencidos > 0 %}
 <div class="alert alert-danger">⚠️ {{ total_vencidos }} ticket(s) vencido(s) — revisa los marcados en rojo.</div>
 {% endif %}
@@ -149,5 +169,32 @@
     <div class="alert alert-info">Aún no hay tickets. Crea el primero.</div>
     {% endif %}
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+  new Chart(document.getElementById('graficaEstado'), {
+    type: 'doughnut',
+    data: {
+      labels: {{ estados | tojson }},
+      datasets: [{ data: {{ totales_estado.values() | list | tojson }} }]
+    }
+  });
+  new Chart(document.getElementById('graficaPrioridad'), {
+    type: 'bar',
+    data: {
+      labels: {{ prioridades | tojson }},
+      datasets: [{ label: 'Tickets', data: {{ totales_prioridad.values() | list | tojson }},
+                   backgroundColor: ['#198754', '#ffc107', '#dc3545'] }]
+    },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+  new Chart(document.getElementById('graficaCategoria'), {
+    type: 'bar',
+    data: {
+      labels: {{ categorias | tojson }},
+      datasets: [{ label: 'Tickets', data: {{ totales_categoria.values() | list | tojson }} }]
+    },
+    options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+</script>
 </body>
 </html>

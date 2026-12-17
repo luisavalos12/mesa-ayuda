@@ -203,6 +203,11 @@ def inicio():
     totales_prioridad = {p: 0 for p in PRIORIDADES}
     for f in filas_prioridad:
         totales_prioridad[f["prioridad"]] = f["n"]
+    with conectar() as con:
+        filas_categoria = con.execute("SELECT categoria, COUNT(*) AS n FROM tickets GROUP BY categoria").fetchall()
+    totales_categoria = {c: 0 for c in CATEGORIAS}
+    for f in filas_categoria:
+        totales_categoria[f["categoria"]] = f["n"]
     return render_template(
 
         "index.html",
@@ -216,10 +221,10 @@ def inicio():
         q=q,
         orden=orden,
         totales_estado=totales_estado,
+        totales_categoria=totales_categoria,
         totales_prioridad=totales_prioridad,
         total=sum(totales_estado.values()),
         total_vencidos=total_vencidos,
-
     )
 
 
