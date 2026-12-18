@@ -1,8 +1,10 @@
 # Mesa de Ayuda TI
 
-Sistema web de gestión de tickets para soporte técnico (Helpdesk L1), hecho con **Python, Flask y SQLite**.
+Sistema web de gestión de tickets para soporte técnico (Helpdesk N1), hecho con **Python, Flask y SQLite**.
 
 Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Generation México (2026) para practicar el ciclo de vida de un incidente: registro, priorización, asignación, seguimiento, SLA y cierre.
+
+**Demo en línea:** https://luisavalos.pythonanywhere.com
 
 ![Lista de tickets](docs/lista.png)
 
@@ -20,6 +22,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 - El ticket queda a nombre del usuario en sesión; solo el admin puede registrarlo a nombre de otra persona
 - Folio automático (MAT-001, MAT-002…)
 - Estados: Abierto → En proceso → Resuelto → Cerrado
+- Categorías: Hardware, Software, Red, Cuentas y accesos, Otro
 - Asignación a técnicos registrados
 - Edición y eliminación de tickets
 - Bitácora de comentarios firmada con el usuario en sesión
@@ -27,6 +30,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 
 ### Tablero y seguimiento
 - Totales por estado y por prioridad
+- **Gráficas con Chart.js:** tickets por estado (dona), por prioridad (barras) y por categoría (barras horizontales)
 - Filtros por estado, prioridad y categoría, y búsqueda por texto
 - Orden por fecha o por prioridad
 - **SLA por prioridad:** Alta 8 h, Media 24 h, Baja 72 h
@@ -60,7 +64,6 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 |---|
 | ![Usuarios](docs/usuarios.png) |
 
-
 ## Tecnologías
 
 - Python 3
@@ -68,12 +71,15 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 - Werkzeug (hash de contraseñas)
 - SQLite (base de datos)
 - HTML, Jinja2 y Bootstrap 5 (interfaz)
+- Chart.js (gráficas del tablero)
 - PyInstaller (ejecutable para Windows)
+- Ubuntu Server, Gunicorn, Nginx, systemd y Cloudflare Tunnel (despliegue)
 - Git y GitHub (control de versiones)
 
 ## Cómo ejecutarlo
 
 ### Opción 1: ejecutable para Windows
+
 Descarga `dist/MesaAyudaTI.exe`, ábrelo y entra a la dirección local que muestra la consola (puerto 5000).
 
 ### Opción 2: desde el código
@@ -86,6 +92,29 @@ venv\Scripts\activate        # En Windows
 # source venv/bin/activate   # En Linux o Mac
 pip install -r requirements.txt
 ```
+
+Crea la primera cuenta (la contraseña no se ve al escribir):
+
+```bash
+python crear_usuario.py
+```
+
+Conviértela en admin (maestro):
+
+```bash
+python hacer_maestro.py
+```
+
+Inicia la aplicación:
+
+```bash
+python app.py
+```
+
+Abre en el navegador la dirección local que muestra la terminal (puerto 5000). Desde el admin puedes registrar técnicos y usuarios de departamento. La base de datos `tickets.db` se crea sola la primera vez.
+
+> Para producción, define la variable de entorno `SECRET_KEY` con un valor propio.
+
 ### Opción 3: servidor Linux propio (producción)
 
 También lo despliego en un servidor **Ubuntu Server 26.04 LTS** que administro yo mismo (máquina virtual en VirtualBox), publicado en internet con **Cloudflare Tunnel**.
@@ -124,41 +153,24 @@ sudo systemctl restart mesa-ayuda
 
 > El túnel rápido de Cloudflare genera una dirección `trycloudflare.com` nueva cada vez que arranca, así que es para demostraciones. Para una dirección fija se necesita un túnel con nombre y un dominio propio.
 
-Crea la primera cuenta (la contraseña no se ve al escribir):
+### Opción 4: PythonAnywhere
 
-```bash
-python crear_usuario.py
-```
-
-Conviértela en admin (maestro):
-
-```bash
-python hacer_maestro.py
-```
-
-Inicia la aplicación:
-
-```bash
-python app.py
-```
-
-Abre en el navegador la dirección local que muestra la terminal (puerto 5000). Desde el admin puedes registrar técnicos y usuarios de departamento. La base de datos `tickets.db` se crea sola la primera vez.
-
-> Para producción, define la variable de entorno `SECRET_KEY` con un valor propio.
+La demo en línea corre en PythonAnywhere (plan gratuito) con configuración WSGI manual. Para actualizarla: `git pull` en una consola Bash y **Reload** en la pestaña Web.
 
 ## Estructura
 
 ```
 mesa-ayuda/
-├── app.py                  # Rutas, roles, SLA, IA y lógica
+├── app.py                  # Rutas, roles, SLA, IA, gráficas y lógica
 ├── crear_usuario.py        # Alta de la primera cuenta desde la terminal
 ├── hacer_maestro.py        # Convierte una cuenta en admin (maestro)
 ├── MesaAyudaTI.spec        # Configuración de PyInstaller
 ├── requirements.txt        # Dependencias
+├── LICENSE                 # Licencia MIT
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
 ├── templates/
 │   ├── login.html          # Inicio de sesión
-│   ├── index.html          # Tablero, filtros y lista de tickets
+│   ├── index.html          # Tablero, gráficas, filtros y lista de tickets
 │   ├── nuevo.html          # Alta de tickets
 │   ├── detalle.html        # Detalle, estado, IA y bitácora
 │   ├── editar.html         # Edición de tickets
@@ -177,11 +189,15 @@ mesa-ayuda/
 - [x] Filtros y búsqueda
 - [x] Sugerencia de prioridad
 - [x] Exportar a CSV
+- [x] Gráficas por estado, prioridad y categoría
+- [x] Despliegue en servidor Linux propio
 - [ ] Notificaciones por correo
 - [ ] Recuperación de contraseña por correo
 - [ ] Gráficas de desempeño por técnico
 
-## Autor
+## Autor y licencia
 
 **Luis Jorge García Avalos** · Soporte TI y Redes  
 LinkedIn: https://www.linkedin.com/in/luis-avalos1204
+
+© 2026 Luis Jorge García Avalos. Proyecto bajo licencia MIT; consulta el archivo [LICENSE](LICENSE).

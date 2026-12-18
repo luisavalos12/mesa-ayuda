@@ -426,6 +426,7 @@ def registro():
 
         if not nombre or not apellidos or not correo or not password:
             flash("Faltan datos: nombre, apellidos, correo y contraseña son obligatorios.")
+            return redirect(url_for("registro"))
         if "@" not in correo:
             flash("Escribe un correo válido.")
             return redirect(url_for("registro"))   
