@@ -113,7 +113,7 @@ def login_requerido(vista):
 
 def lista_tecnicos():
     with conectar() as con:
-        filas = con.execute("SELECT nombre FROM usuarios ORDER BY nombre").fetchall()
+        filas = con.execute("SELECT nombre FROM usuarios WHERE rol IN ('tecnico', 'admin') ORDER BY nombre").fetchall()
     return ["Sin asignar"] + [f["nombre"] for f in filas]
 
 crear_tabla()
