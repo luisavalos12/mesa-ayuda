@@ -75,6 +75,10 @@
     </div>
   </div>
 </div>
+<div class="card shadow-sm p-3 mb-4">
+  <h6 class="text-center">Por técnico</h6>
+  <canvas id="graficaTecnico" height="90"></canvas>
+</div>
 {% if total_vencidos > 0 %}
 <div class="alert alert-danger">⚠️ {{ total_vencidos }} ticket(s) vencido(s) — revisa los marcados en rojo.</div>
 {% endif %}
@@ -198,6 +202,17 @@
     },
     options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
   });
+  new Chart(document.getElementById('graficaTecnico'), {
+    type: 'bar',
+    data: {
+      labels: {{ tecnicos | tojson }},
+      datasets: [
+        { label: 'Pendientes', data: {{ pendientes_tecnico | tojson }}, backgroundColor: '#ffc107' },
+        { label: 'Resueltos', data: {{ resueltos_tecnico | tojson }}, backgroundColor: '#198754' }
+      ]
+    },
+    options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } }
+  }); 
 </script>
 </body>
 </html>

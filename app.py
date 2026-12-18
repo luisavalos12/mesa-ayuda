@@ -208,6 +208,16 @@ def inicio():
     totales_categoria = {c: 0 for c in CATEGORIAS}
     for f in filas_categoria:
         totales_categoria[f["categoria"]] = f["n"]
+    with conectar() as con:
+        filas_tecnico = con.execute(
+            "SELECT asignado, "
+            "SUM(CASE WHEN estado IN ('Abierto', 'En proceso') THEN 1 ELSE 0 END) AS pendientes, "
+            "SUM(CASE WHEN estado IN ('Resuelto', 'Cerrado') THEN 1 ELSE 0 END) AS resueltos "
+            "FROM tickets GROUP BY asignado ORDER BY asignado"
+        ).fetchall()
+    tecnicos = [f["asignado"] for f in filas_tecnico]
+    pendientes_tecnico = [f["pendientes"] for f in filas_tecnico]
+    resueltos_tecnico = [f["resueltos"] for f in filas_tecnico]
     return render_template(
 
         "index.html",
@@ -225,6 +235,9 @@ def inicio():
         totales_prioridad=totales_prioridad,
         total=sum(totales_estado.values()),
         total_vencidos=total_vencidos,
+        tecnicos=tecnicos,
+        pendientes_tecnico=pendientes_tecnico,
+        resueltos_tecnico=resueltos_tecnico,
     )
 
 

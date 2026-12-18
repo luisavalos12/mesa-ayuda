@@ -193,7 +193,7 @@ mesa-ayuda/
 - [x] Despliegue en servidor Linux propio
 - [ ] Notificaciones por correo
 - [ ] Recuperación de contraseña por correo
-- [ ] Gráficas de desempeño por técnico
+- [x] Gráficas de desempeño por técnico
 
 ## Autor y licencia
 
