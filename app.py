@@ -5,6 +5,8 @@ from functools import wraps
 
 import csv
 import io
+import smtplib
+from email.message import EmailMessage
 from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -26,6 +28,29 @@ def conectar():
 
 def ahora():
     return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def enviar_correo(destino, asunto, cuerpo):
+    """Manda un correo con Gmail. Si no hay credenciales o falla, la app sigue normal."""
+    usuario = os.environ.get("MAIL_USER")
+    clave = os.environ.get("MAIL_PASS")
+    if not usuario or not clave or not destino:
+        return False
+    msg = EmailMessage()
+    msg["From"] = f"Mesa de Ayuda TI <{usuario}>"
+    msg["To"] = destino
+    msg["Subject"] = asunto
+    msg.set_content(cuerpo)
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as smtp:
+            smtp.login(usuario, clave)
+            smtp.send_message(msg)
+        return True
+    except Exception as e:
+        print("No se pudo enviar el correo:", e)
+        return False
+
+    
 SLA_HORAS = {"Alta": 8, "Media": 24, "Baja": 72}
 
 def limite_sla(ticket):
@@ -321,6 +346,19 @@ def actualizar(ticket_id):
             cambios.append(f"Estado: {anterior['estado']} → {estado}")
         if anterior["asignado"] != asignado:
             cambios.append(f"Asignado a: {asignado}")
+            if asignado != "Sin asignar":
+                tecnico = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (asignado,)).fetchone()
+                ticket = con.execute("SELECT titulo, prioridad FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+                folio = "MAT-" + str(ticket_id).zfill(3)
+                if tecnico:
+                    enviar_correo(
+                        tecnico["correo"],
+                        f"Nuevo ticket asignado: {folio}",
+                        f"Hola, {asignado}:\n\n"
+                        f"Se te asignó el ticket {folio}: {ticket['titulo']}\n"
+                        f"Prioridad: {ticket['prioridad']}\n\n"
+                        f"Revísalo en la Mesa de Ayuda TI.",
+                    )   
         if cambios:
             con.execute(
                 "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
