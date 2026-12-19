@@ -191,7 +191,7 @@ mesa-ayuda/
 - [x] Exportar a CSV
 - [x] Gráficas por estado, prioridad y categoría
 - [x] Despliegue en servidor Linux propio
-- [ ] Notificaciones por correo
+- [x] Notificaciones por correo
 - [ ] Recuperación de contraseña por correo
 - [x] Gráficas de desempeño por técnico
 
