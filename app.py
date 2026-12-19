@@ -9,9 +9,11 @@ import smtplib
 from email.message import EmailMessage
 from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "solo-para-desarrollo")
 DB = "tickets.db"
 ESTADOS = ["Abierto", "En proceso", "Resuelto", "Cerrado"]
@@ -350,6 +352,7 @@ def actualizar(ticket_id):
                 tecnico = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (asignado,)).fetchone()
                 ticket = con.execute("SELECT titulo, prioridad FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
                 folio = "MAT-" + str(ticket_id).zfill(3)
+                enlace = url_for("detalle", ticket_id=ticket_id, _external=True)
                 if tecnico:
                     enviar_correo(
                         tecnico["correo"],
@@ -357,7 +360,7 @@ def actualizar(ticket_id):
                         f"Hola, {asignado}:\n\n"
                         f"Se te asignó el ticket {folio}: {ticket['titulo']}\n"
                         f"Prioridad: {ticket['prioridad']}\n\n"
-                        f"Revísalo en la Mesa de Ayuda TI.",
+                        f"Ábrelo aquí: {enlace}",
                     )   
         if cambios:
             con.execute(
