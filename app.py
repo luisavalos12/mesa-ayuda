@@ -10,6 +10,7 @@ from email.message import EmailMessage
 from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 
 app = Flask(__name__)
@@ -168,6 +169,60 @@ def login():
             return redirect(siguiente)
         flash("Usuario o contraseña incorrectos.")
     return render_template("login.html")
+
+def serializador():
+    return URLSafeTimedSerializer(app.secret_key, salt="recuperar-contrasena")
+
+
+@app.route("/olvide", methods=["GET", "POST"])
+def olvide():
+    enviado = False
+    if request.method == "POST":
+        correo = request.form.get("correo", "").strip()
+        with conectar() as con:
+            u = con.execute("SELECT * FROM usuarios WHERE correo = ?", (correo,)).fetchone()
+        if u:
+            token = serializador().dumps({"id": u["id"], "h": u["password_hash"][-12:]})
+            enlace = url_for("restablecer", token=token, _external=True)
+            enviar_correo(
+                u["correo"],
+                "Recupera tu contraseña - Mesa de Ayuda TI",
+                f"Hola, {u['nombre']}:\n\n"
+                f"Para crear una contraseña nueva entra aquí (vence en 30 minutos):\n{enlace}\n\n"
+                f"Si no lo pediste, ignora este correo.",
+            )
+        enviado = True  # Mismo mensaje exista o no el correo
+    return render_template("olvide.html", enviado=enviado)
+
+
+@app.route("/restablecer/<token>", methods=["GET", "POST"])
+def restablecer(token):
+    try:
+        datos = serializador().loads(token, max_age=1800)
+    except SignatureExpired:
+        flash("El enlace ya venció. Pide uno nuevo.")
+        return redirect(url_for("olvide"))
+    except BadSignature:
+        flash("El enlace no es válido.")
+        return redirect(url_for("olvide"))
+    with conectar() as con:
+        u = con.execute("SELECT * FROM usuarios WHERE id = ?", (datos["id"],)).fetchone()
+        if u is None or u["password_hash"][-12:] != datos["h"]:
+            flash("Este enlace ya se usó. Pide uno nuevo.")
+            return redirect(url_for("olvide"))
+        if request.method == "POST":
+            nueva = request.form.get("password", "")
+            confirmar = request.form.get("confirmar", "")
+            if len(nueva) < 8:
+                flash("La contraseña debe tener al menos 8 caracteres.")
+            elif nueva != confirmar:
+                flash("Las contraseñas no coinciden.")
+            else:
+                con.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?",
+                            (generate_password_hash(nueva), u["id"]))
+                flash("Contraseña cambiada. Ya puedes entrar.")
+                return redirect(url_for("login"))
+    return render_template("restablecer.html")
 
 
 @app.route("/logout")

@@ -192,7 +192,7 @@ mesa-ayuda/
 - [x] Gráficas por estado, prioridad y categoría
 - [x] Despliegue en servidor Linux propio
 - [x] Notificaciones por correo
-- [ ] Recuperación de contraseña por correo
+- [x] Recuperación de contraseña por correo
 - [x] Gráficas de desempeño por técnico
 
 ## Autor y licencia
