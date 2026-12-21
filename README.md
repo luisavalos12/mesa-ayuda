@@ -13,8 +13,8 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 ### Roles
 | Rol | Qué puede hacer |
 |---|---|
-| **Admin (maestro)** | Todo lo del técnico, más la vista de **Desempeño por técnico**, registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario |
-| **Técnico** | Ver, filtrar, editar, asignar, **escalar**, cerrar y eliminar tickets; exportar a CSV; levantar tickets solo a su nombre |
+| **Admin (maestro)** | Todo lo del técnico, más **reasignar tickets**, la vista de **Desempeño por técnico**, registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario. No recibe tickets |
+| **Técnico** | Recibe tickets automáticamente; ver, filtrar, editar, **escalar**, cerrar y eliminar tickets; cambiar su estatus (Disponible, No disponible o Ausente); exportar a CSV; levantar tickets solo a su nombre |
 | **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket" y "Mis tickets" (paginado de 5 en 5); solo ve sus propios tickets |
 
 Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla de tickets, y las opciones extra están en el desplegable "Más opciones".
@@ -25,7 +25,10 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Folio automático (MAT-001, MAT-002…)
 - Estados: Abierto → En proceso → Resuelto → Cerrado
 - Categorías: Hardware, Software, Red, Cuentas y accesos, Otro
-- Asignación a técnicos registrados
+- **Asignación automática:** cada ticket nuevo se asigna al técnico **Disponible** con menos tickets pendientes; si nadie está disponible, queda "Sin asignar"
+- Cada técnico cambia su estatus desde el menú (Disponible, No disponible o Ausente) y solo los disponibles reciben tickets
+- Solo el admin puede reasignar; al elegir técnico ve el estatus de cada uno
+- Aviso por correo al técnico cuando se le asigna un ticket
 - **Escalamiento** desde el propio ticket a Nivel 2 o a otro departamento, con motivo obligatorio que queda en la bitácora
 - Cada ticket muestra su área y nivel de soporte (Nivel 1 por defecto)
 - Edición y eliminación de tickets
@@ -189,7 +192,7 @@ mesa-ayuda/
 │   ├── olvide.html         # Solicitar recuperación de contraseña
 │   ├── restablecer.html    # Nueva contraseña desde el enlace del correo
 │   ├── registro.html       # Alta de usuarios (admin)
-│   ├── usuarios.html       # Lista de usuarios (admin)
+│   ├── usuarios.html       # Lista de usuarios con estatus de técnicos (admin)
 │   └── editar_usuario.html # Edición de usuarios (admin)
 └── docs/                   # Capturas
 ```
@@ -209,6 +212,7 @@ mesa-ayuda/
 - [x] Gráficas de desempeño por técnico
 - [x] Menú por rol y escalamiento de tickets
 - [x] Exportar desempeño por técnico a CSV
+- [x] Asignación automática según disponibilidad del técnico
 
 ## Autor y licencia
 
