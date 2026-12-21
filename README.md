@@ -13,9 +13,11 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 ### Roles
 | Rol | Qué puede hacer |
 |---|---|
-| **Admin (maestro)** | Todo lo del técnico, más registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario |
-| **Técnico** | Ver, filtrar, editar, asignar, cerrar y eliminar tickets; exportar a CSV; levantar tickets solo a su nombre |
-| **Usuario de departamento** | Levantar tickets a su nombre y ver solo los suyos en "Mis tickets" |
+| **Admin (maestro)** | Todo lo del técnico, más la vista de **Desempeño por técnico**, registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario |
+| **Técnico** | Ver, filtrar, editar, asignar, **escalar**, cerrar y eliminar tickets; exportar a CSV; levantar tickets solo a su nombre |
+| **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket" y "Mis tickets" (paginado de 5 en 5); solo ve sus propios tickets |
+
+Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla de tickets, y las opciones extra están en el desplegable "Más opciones".
 
 ### Tickets
 - Alta de tickets con título, descripción, categoría y prioridad (requiere iniciar sesión)
@@ -24,18 +26,25 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 - Estados: Abierto → En proceso → Resuelto → Cerrado
 - Categorías: Hardware, Software, Red, Cuentas y accesos, Otro
 - Asignación a técnicos registrados
+- **Escalamiento** desde el propio ticket a Nivel 2 o a otro departamento, con motivo obligatorio que queda en la bitácora
+- Cada ticket muestra su área y nivel de soporte (Nivel 1 por defecto)
 - Edición y eliminación de tickets
 - Bitácora de comentarios firmada con el usuario en sesión
 - Registro automático de cada cambio de estado o asignación
 
 ### Tablero y seguimiento
-- Totales por estado y por prioridad
-- **Gráficas con Chart.js:** tickets por estado (dona), por prioridad (barras) y por categoría (barras horizontales)
-- Filtros por estado, prioridad y categoría, y búsqueda por texto
+- **Tarjetas clicables** con totales por estado y por prioridad: al dar clic filtran la tabla
+- Clic en cualquier fila de la tabla para abrir el detalle del ticket
+- Filtros por estado, prioridad y categoría, y búsqueda por título
 - Orden por fecha o por prioridad
 - **SLA por prioridad:** Alta 8 h, Media 24 h, Baja 72 h
 - Marca y alerta de tickets vencidos
 - Exportación de tickets a CSV
+
+### Desempeño por técnico (admin)
+- Tarjetas y **gráficas con Chart.js:** tickets por estado (dona), por prioridad (barras), por categoría (barras horizontales) y pendientes contra resueltos por técnico
+- Buscador de técnico por nombre o apellido, con sugerencias mientras escribes y sin importar mayúsculas ni acentos
+- **Exportación a CSV** del desempeño general o de un solo técnico
 
 ### Sugerencia de prioridad (IA basada en reglas)
 - Analiza título y descripción en busca de palabras clave ("urgente", "sin internet", "bloqueado", "lento", "error"…)
@@ -48,7 +57,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 - Registro con nombre, apellidos, correo, rol y departamento
 - Usuario de acceso generado automáticamente (ej. `luis.ga`) sin duplicados
 - Validación de formularios y protección contra redirecciones externas
-- Recuperación de contraseña a través del admin
+- Recuperación de contraseña por correo con enlace temporal
 
 ## Capturas
 
@@ -169,12 +178,16 @@ mesa-ayuda/
 ├── LICENSE                 # Licencia MIT
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
 ├── templates/
+│   ├── _menu.html          # Menú superior según el rol
 │   ├── login.html          # Inicio de sesión
-│   ├── index.html          # Tablero, gráficas, filtros y lista de tickets
+│   ├── index.html          # Tarjetas, filtros y tabla de tickets
+│   ├── desempeno.html      # Desempeño por técnico, gráficas y CSV (admin)
 │   ├── nuevo.html          # Alta de tickets
-│   ├── detalle.html        # Detalle, estado, IA y bitácora
+│   ├── detalle.html        # Detalle, estado, escalar, IA y bitácora
 │   ├── editar.html         # Edición de tickets
-│   ├── mis_tickets.html    # Vista del usuario de departamento
+│   ├── mis_tickets.html    # Vista del usuario de departamento (paginada)
+│   ├── olvide.html         # Solicitar recuperación de contraseña
+│   ├── restablecer.html    # Nueva contraseña desde el enlace del correo
 │   ├── registro.html       # Alta de usuarios (admin)
 │   ├── usuarios.html       # Lista de usuarios (admin)
 │   └── editar_usuario.html # Edición de usuarios (admin)
@@ -194,6 +207,8 @@ mesa-ayuda/
 - [x] Notificaciones por correo
 - [x] Recuperación de contraseña por correo
 - [x] Gráficas de desempeño por técnico
+- [x] Menú por rol y escalamiento de tickets
+- [x] Exportar desempeño por técnico a CSV
 
 ## Autor y licencia
 
