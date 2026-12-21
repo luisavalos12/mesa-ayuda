@@ -251,6 +251,26 @@ def avisar_asignacion(con, ticket_id, asignado):
     )
 
 
+def avisar_usuario(con, ticket_id, asunto, mensaje):
+    """Manda correo al usuario que levantó el ticket."""
+    ticket = con.execute("SELECT usuario, titulo FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    if not ticket:
+        return
+    dueno = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (ticket["usuario"],)).fetchone()
+    if not dueno:
+        return
+    folio = "MAT-" + str(ticket_id).zfill(3)
+    enlace = url_for("detalle", ticket_id=ticket_id, _external=True)
+    enviar_correo(
+        dueno["correo"],
+        f"{folio}: {asunto}",
+        f"Hola, {ticket['usuario']}:\n\n"
+        f"Tu ticket {folio} ({ticket['titulo']}) tiene novedades.\n\n"
+        f"{mensaje}\n\n"
+        f"Míralo aquí: {enlace}",
+    )
+
+
 @app.context_processor
 def datos_menu():
     """Le pasa al menú la disponibilidad del técnico en sesión."""
@@ -659,6 +679,7 @@ def actualizar(ticket_id):
         cambios = []
         if anterior["estado"] != estado:
             cambios.append(f"Estado: {anterior['estado']} → {estado}")
+            avisar_usuario(con, ticket_id, f"ahora está {estado}", f"Estado: {anterior['estado']} → {estado}")
         if anterior["asignado"] != asignado:
             cambios.append(f"Asignado a: {asignado}")
             avisar_asignacion(con, ticket_id, asignado)
@@ -709,14 +730,19 @@ def comentar(ticket_id):
         return redirect(url_for("detalle", ticket_id=ticket_id))
     with conectar() as con:
         existe = con.execute(
-            "SELECT id FROM tickets WHERE id = ?", (ticket_id,)
+            "SELECT id, usuario FROM tickets WHERE id = ?", (ticket_id,)
         ).fetchone()
         if existe is None:
             abort(404)
+        if session.get("rol") == "usuario" and existe["usuario"] != session["nombre"]:
+            abort(403)
         con.execute(
             "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
             (ticket_id, session["nombre"], texto, ahora()),
         )
+        # Si comenta alguien más, se le avisa al dueño del ticket
+        if existe["usuario"] != session["nombre"]:
+            avisar_usuario(con, ticket_id, "nuevo comentario", f"{session['nombre']} escribió:\n{texto}")
     return redirect(url_for("detalle", ticket_id=ticket_id))
 
 

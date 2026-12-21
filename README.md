@@ -29,6 +29,7 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Cada técnico cambia su estatus desde el menú (Disponible, No disponible o Ausente) y solo los disponibles reciben tickets
 - Solo el admin puede reasignar; al elegir técnico ve el estatus de cada uno
 - Aviso por correo al técnico cuando se le asigna un ticket
+- **Aviso por correo al usuario** cuando su ticket cambia de estado o cuando alguien más le agrega un comentario
 - **Escalamiento** desde el propio ticket a Nivel 2 o a otro departamento, con motivo obligatorio que queda en la bitácora
 - Cada ticket muestra su área y nivel de soporte (Nivel 1 por defecto)
 - Edición y eliminación de tickets
@@ -49,9 +50,10 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Buscador de técnico por nombre o apellido, con sugerencias mientras escribes y sin importar mayúsculas ni acentos
 - **Exportación a CSV** del desempeño general o de un solo técnico
 
-### Sugerencia de prioridad (IA basada en reglas)
-- Analiza título y descripción en busca de palabras clave ("urgente", "sin internet", "bloqueado", "lento", "error"…)
-- Sugiere Alta, Media o Baja y explica qué detectó
+### Sugerencia de prioridad con IA (Gemini)
+- Al crear un ticket, la app manda el título y la descripción a la **API de Gemini**, que sugiere Alta, Media o Baja y explica el motivo
+- La sugerencia se guarda en el ticket, así que solo se consulta una vez
+- **Respaldo con reglas:** si no hay llave o la API no responde, analiza palabras clave ("urgente", "sin internet", "bloqueado", "lento", "error"…)
 - El técnico puede aplicar la sugerencia con un clic
 
 ### Usuarios y seguridad
@@ -84,6 +86,7 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - SQLite (base de datos)
 - HTML, Jinja2 y Bootstrap 5 (interfaz)
 - Chart.js (gráficas del tablero)
+- API de Gemini (sugerencia de prioridad con IA)
 - PyInstaller (ejecutable para Windows)
 - Ubuntu Server, Gunicorn, Nginx, systemd y Cloudflare Tunnel (despliegue)
 - Git y GitHub (control de versiones)
@@ -125,7 +128,7 @@ python app.py
 
 Abre en el navegador la dirección local que muestra la terminal (puerto 5000). Desde el admin puedes registrar técnicos y usuarios de departamento. La base de datos `tickets.db` se crea sola la primera vez.
 
-> Para producción, define la variable de entorno `SECRET_KEY` con un valor propio.
+> Para producción, define la variable de entorno `SECRET_KEY` con un valor propio. Para la sugerencia con IA, define `GEMINI_API_KEY` con una llave de Google AI Studio (opcional; sin ella se usan las reglas). La llave nunca va en el código.
 
 ### Opción 3: servidor Linux propio (producción)
 
@@ -173,7 +176,7 @@ La demo en línea corre en PythonAnywhere (plan gratuito) con configuración WSG
 
 ```
 mesa-ayuda/
-├── app.py                  # Rutas, roles, SLA, IA, gráficas y lógica
+├── app.py                  # Rutas, roles, SLA, IA (Gemini), gráficas y lógica
 ├── crear_usuario.py        # Alta de la primera cuenta desde la terminal
 ├── hacer_maestro.py        # Convierte una cuenta en admin (maestro)
 ├── MesaAyudaTI.spec        # Configuración de PyInstaller
@@ -213,6 +216,7 @@ mesa-ayuda/
 - [x] Menú por rol y escalamiento de tickets
 - [x] Exportar desempeño por técnico a CSV
 - [x] Asignación automática según disponibilidad del técnico
+- [x] Sugerencia de prioridad con IA (Gemini)
 
 ## Autor y licencia
 
