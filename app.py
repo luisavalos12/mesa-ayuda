@@ -22,6 +22,7 @@ CATEGORIAS = ["Hardware", "Software", "Red", "Cuentas y accesos", "Otro"]
 PRIORIDADES = ["Baja", "Media", "Alta"]
 DEPARTAMENTOS = ["Ventas", "Contabilidad", "Recursos Humanos", "Operaciones", "TI", "Otro"]
 NIVELES = ["Nivel 1", "Nivel 2"]
+DISPONIBILIDAD = ["Disponible", "No disponible", "Ausente"]
 POR_PAGINA = 5
 
 
@@ -132,7 +133,10 @@ def crear_tabla():
     if "apellidos" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN apellidos TEXT NOT NULL DEFAULT ''")
     if "correo" not in columnas_usuarios:
-        con.execute("ALTER TABLE usuarios ADD COLUMN correo TEXT NOT NULL DEFAULT ''")   
+        con.execute("ALTER TABLE usuarios ADD COLUMN correo TEXT NOT NULL DEFAULT ''")
+    if "disponibilidad" not in columnas_usuarios:
+        con.execute("ALTER TABLE usuarios ADD COLUMN disponibilidad TEXT NOT NULL DEFAULT 'Disponible'")
+    con.commit()   
 
 
 def login_requerido(vista):
@@ -146,9 +150,76 @@ def login_requerido(vista):
 
 
 def lista_tecnicos():
+    """Técnicos que pueden recibir tickets (los admins no reciben)."""
     with conectar() as con:
-        filas = con.execute("SELECT nombre FROM usuarios WHERE rol IN ('tecnico', 'admin') ORDER BY nombre").fetchall()
+        filas = con.execute("SELECT nombre FROM usuarios WHERE rol = 'tecnico' ORDER BY nombre").fetchall()
     return ["Sin asignar"] + [f["nombre"] for f in filas]
+
+
+def tecnicos_con_estatus():
+    """Técnicos con su disponibilidad, para el selector de reasignar."""
+    with conectar() as con:
+        filas = con.execute("SELECT nombre, disponibilidad FROM usuarios WHERE rol = 'tecnico' ORDER BY nombre").fetchall()
+    return [{"nombre": "Sin asignar", "disponibilidad": ""}] + [dict(f) for f in filas]
+
+
+def elegir_tecnico(con):
+    """Técnico Disponible con menos tickets pendientes (Abierto o En proceso)."""
+    fila = con.execute(
+        "SELECT u.nombre, "
+        "(SELECT COUNT(*) FROM tickets t WHERE t.asignado = u.nombre AND t.estado IN ('Abierto', 'En proceso')) AS carga "
+        "FROM usuarios u WHERE u.rol = 'tecnico' AND u.disponibilidad = 'Disponible' "
+        "ORDER BY carga, u.nombre LIMIT 1"
+    ).fetchone()
+    return fila["nombre"] if fila else "Sin asignar"
+
+
+def avisar_asignacion(con, ticket_id, asignado):
+    """Manda correo al técnico cuando se le asigna un ticket."""
+    if asignado == "Sin asignar":
+        return
+    tecnico = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (asignado,)).fetchone()
+    ticket = con.execute("SELECT titulo, prioridad FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    if not tecnico or not ticket:
+        return
+    folio = "MAT-" + str(ticket_id).zfill(3)
+    enlace = url_for("detalle", ticket_id=ticket_id, _external=True)
+    enviar_correo(
+        tecnico["correo"],
+        f"Nuevo ticket asignado: {folio}",
+        f"Hola, {asignado}:\n\n"
+        f"Se te asignó el ticket {folio}: {ticket['titulo']}\n"
+        f"Prioridad: {ticket['prioridad']}\n\n"
+        f"Ábrelo aquí: {enlace}",
+    )
+
+
+@app.context_processor
+def datos_menu():
+    """Le pasa al menú la disponibilidad del técnico en sesión."""
+    if session.get("rol") != "tecnico":
+        return {}
+    with conectar() as con:
+        fila = con.execute("SELECT disponibilidad FROM usuarios WHERE id = ?", (session.get("usuario_id"),)).fetchone()
+    return {"mi_disponibilidad": fila["disponibilidad"] if fila else "Disponible", "opciones_disponibilidad": DISPONIBILIDAD}
+
+
+@app.route("/disponibilidad", methods=["POST"])
+@login_requerido
+def cambiar_disponibilidad():
+    if session.get("rol") != "tecnico":
+        abort(403)
+    valor = request.form.get("disponibilidad", "")
+    if valor not in DISPONIBILIDAD:
+        flash("Estatus no válido.")
+    else:
+        with conectar() as con:
+            con.execute("UPDATE usuarios SET disponibilidad = ? WHERE id = ?", (valor, session["usuario_id"]))
+        flash("Tu estatus ahora es: " + valor + ".")
+    siguiente = request.form.get("siguiente", "")
+    if not siguiente.startswith("/") or siguiente.startswith("//"):
+        siguiente = url_for("inicio")
+    return redirect(siguiente)
 
 crear_tabla()
 
@@ -451,11 +522,25 @@ def nuevo():
             flash("Categoría o prioridad no válida.")
             return redirect(url_for("nuevo"))
         with conectar() as con:
-            con.execute(
-                "INSERT INTO tickets (titulo, descripcion, usuario, categoria, prioridad, creado) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (titulo, descripcion, usuario, categoria, prioridad, ahora()),
+            asignado = elegir_tecnico(con)
+            cursor = con.execute(
+                "INSERT INTO tickets (titulo, descripcion, usuario, categoria, prioridad, asignado, creado) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (titulo, descripcion, usuario, categoria, prioridad, asignado, ahora()),
             )
+            ticket_id = cursor.lastrowid
+            if asignado == "Sin asignar":
+                texto = "No había técnicos disponibles; el ticket quedó sin asignar."
+            else:
+                texto = f"Asignado automáticamente a {asignado}."
+            con.execute(
+                "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+                (ticket_id, "Sistema", texto, ahora()),
+            )
+            avisar_asignacion(con, ticket_id, asignado)
+        if session.get("rol") == "usuario":
+            flash("Ticket creado. Ya lo tiene un técnico." if asignado != "Sin asignar" else "Ticket creado. En breve un técnico lo tomará.")
+            return redirect(url_for("mis_tickets"))
         return redirect(url_for("inicio"))
     return render_template("nuevo.html")
 
@@ -479,7 +564,7 @@ def detalle(ticket_id):
         ticket=ticket,
         comentarios=comentarios,
         estados=ESTADOS,
-        tecnicos=lista_tecnicos(),
+        tecnicos=tecnicos_con_estatus(),
         niveles=NIVELES,
         departamentos=DEPARTAMENTOS,
         sugerencia=sugerencia, motivo=motivo,  
@@ -499,7 +584,10 @@ def actualizar(ticket_id):
         ).fetchone()
         if anterior is None:
             abort(404)
-        if estado not in ESTADOS or asignado not in lista_tecnicos():
+        # Solo el admin puede reasignar; el técnico solo cambia el estado
+        if session.get("rol") != "admin":
+            asignado = anterior["asignado"]
+        if estado not in ESTADOS or (asignado not in lista_tecnicos() and asignado != anterior["asignado"]):
             flash("Estado o técnico no válido.")
             return redirect(url_for("detalle", ticket_id=ticket_id))                     
         con.execute(
@@ -511,20 +599,7 @@ def actualizar(ticket_id):
             cambios.append(f"Estado: {anterior['estado']} → {estado}")
         if anterior["asignado"] != asignado:
             cambios.append(f"Asignado a: {asignado}")
-            if asignado != "Sin asignar":
-                tecnico = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (asignado,)).fetchone()
-                ticket = con.execute("SELECT titulo, prioridad FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
-                folio = "MAT-" + str(ticket_id).zfill(3)
-                enlace = url_for("detalle", ticket_id=ticket_id, _external=True)
-                if tecnico:
-                    enviar_correo(
-                        tecnico["correo"],
-                        f"Nuevo ticket asignado: {folio}",
-                        f"Hola, {asignado}:\n\n"
-                        f"Se te asignó el ticket {folio}: {ticket['titulo']}\n"
-                        f"Prioridad: {ticket['prioridad']}\n\n"
-                        f"Ábrelo aquí: {enlace}",
-                    )   
+            avisar_asignacion(con, ticket_id, asignado)
         if cambios:
             con.execute(
                 "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
@@ -711,7 +786,7 @@ def usuarios():
     if session.get("rol") != "admin":
         abort(403)
     with conectar() as con:
-        lista = con.execute("SELECT id, usuario, nombre, apellidos, correo, rol, departamento FROM usuarios ORDER BY nombre")
+        lista = con.execute("SELECT id, usuario, nombre, apellidos, correo, rol, departamento, disponibilidad FROM usuarios ORDER BY nombre").fetchall()
     return render_template("usuarios.html", usuarios=lista)
 
 @app.route("/usuario/<int:user_id>/editar", methods=["GET", "POST"])

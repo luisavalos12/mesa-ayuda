@@ -26,6 +26,7 @@
 <th>Usuario</th>
 <th>Rol</th>
 <th>Departamento</th>
+<th>Estatus</th>
 <th>Correo</th>
 <th>Acciones</th>
 </tr>
@@ -37,6 +38,7 @@
 <td>{{ u['usuario'] }}</td>
 <td>{{ u['rol'] }}</td>
 <td>{{ u['departamento'] }}</td>
+<td>{% if u['rol'] == 'tecnico' %}{{ u['disponibilidad'] }}{% else %}—{% endif %}</td>
 <td>{{ u['correo'] }}</td>
 <td>
 <a href="{{ url_for('editar_usuario', user_id=u['id']) }}" class="btn btn-sm btn-outline-primary">Editar</a>

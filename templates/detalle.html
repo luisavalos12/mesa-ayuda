@@ -81,13 +81,17 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col">
+                <div class="col">
           <label class="form-label">Asignado a</label>
+          {% if session.get('rol') == 'admin' %}
           <select name="asignado" class="form-select">
             {% for t in tecnicos %}
-            <option {% if t == ticket['asignado'] %}selected{% endif %}>{{ t }}</option>
+            <option value="{{ t['nombre'] }}" {% if t['nombre'] == ticket['asignado'] %}selected{% endif %}>{{ t['nombre'] }}{% if t['disponibilidad'] %} ({{ t['disponibilidad'] }}){% endif %}</option>
             {% endfor %}
           </select>
+          {% else %}
+          <input type="text" class="form-control" value="{{ ticket['asignado'] }}" disabled>
+          {% endif %}
         </div>
         <div class="col-auto">
           <button class="btn btn-primary">Guardar</button>
