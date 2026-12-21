@@ -21,6 +21,8 @@ ESTADOS = ["Abierto", "En proceso", "Resuelto", "Cerrado"]
 CATEGORIAS = ["Hardware", "Software", "Red", "Cuentas y accesos", "Otro"]
 PRIORIDADES = ["Baja", "Media", "Alta"]
 DEPARTAMENTOS = ["Ventas", "Contabilidad", "Recursos Humanos", "Operaciones", "TI", "Otro"]
+NIVELES = ["Nivel 1", "Nivel 2"]
+POR_PAGINA = 5
 
 
 def conectar():
@@ -118,6 +120,10 @@ def crear_tabla():
         columnas = [c["name"] for c in con.execute("PRAGMA table_info(tickets)")]
         if "asignado" not in columnas:
             con.execute("ALTER TABLE tickets ADD COLUMN asignado TEXT NOT NULL DEFAULT 'Sin asignar'")
+        if "area" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN area TEXT NOT NULL DEFAULT 'TI'")
+        if "nivel" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN nivel TEXT NOT NULL DEFAULT 'Nivel 1'")
     columnas_usuarios = [c["name"] for c in con.execute("PRAGMA table_info(usuarios)")]
     if "rol" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN rol TEXT NOT NULL DEFAULT 'tecnico'")
@@ -256,8 +262,8 @@ def inicio():
         condiciones.append("categoria = ?")
         parametros.append(categoria)
     if q:
-        condiciones.append("(titulo LIKE ? OR descripcion LIKE ? OR usuario LIKE ?)")
-        parametros.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
+        condiciones.append("titulo LIKE ?")
+        parametros.append(f"%{q}%")
     sql = "SELECT * FROM tickets"
     if condiciones:
         sql += " WHERE " + " AND ".join(condiciones)
@@ -276,33 +282,11 @@ def inicio():
          t["sugerencia"] = sugerencia
          t["motivo"] = motivo
      total_vencidos = sum(1 for t in tickets if t["vencido"])
-
-     filas_estado = con.execute("SELECT estado, COUNT(*) AS n FROM tickets GROUP BY estado").fetchall()
-     filas_prioridad = con.execute("SELECT prioridad, COUNT(*) AS n FROM tickets GROUP BY prioridad").fetchall()
-     totales_estado = {e: 0 for e in ESTADOS}
-    for f in filas_estado:
-     totales_estado[f["estado"]] = f["n"]
-    totales_prioridad = {p: 0 for p in PRIORIDADES}
-    for f in filas_prioridad:
-        totales_prioridad[f["prioridad"]] = f["n"]
-    with conectar() as con:
-        filas_categoria = con.execute("SELECT categoria, COUNT(*) AS n FROM tickets GROUP BY categoria").fetchall()
-    totales_categoria = {c: 0 for c in CATEGORIAS}
-    for f in filas_categoria:
-        totales_categoria[f["categoria"]] = f["n"]
-    with conectar() as con:
-        filas_tecnico = con.execute(
-            "SELECT asignado, "
-            "SUM(CASE WHEN estado IN ('Abierto', 'En proceso') THEN 1 ELSE 0 END) AS pendientes, "
-            "SUM(CASE WHEN estado IN ('Resuelto', 'Cerrado') THEN 1 ELSE 0 END) AS resueltos "
-            "FROM tickets GROUP BY asignado ORDER BY asignado"
-        ).fetchall()
-    tecnicos = [f["asignado"] for f in filas_tecnico]
-    pendientes_tecnico = [f["pendientes"] for f in filas_tecnico]
-    resueltos_tecnico = [f["resueltos"] for f in filas_tecnico]
     return render_template(
-
         "index.html",
+        totales_estado=datos_desempeno()[0],
+        totales_prioridad=datos_desempeno()[1],
+        total=sum(datos_desempeno()[0].values()),
         tickets=tickets,
         estados=ESTADOS,
         prioridades=PRIORIDADES,
@@ -312,16 +296,138 @@ def inicio():
         categoria=categoria,
         q=q,
         orden=orden,
-        totales_estado=totales_estado,
-        totales_categoria=totales_categoria,
-        totales_prioridad=totales_prioridad,
-        total=sum(totales_estado.values()),
         total_vencidos=total_vencidos,
-        tecnicos=tecnicos,
-        pendientes_tecnico=pendientes_tecnico,
-        resueltos_tecnico=resueltos_tecnico,
     )
 
+
+
+def datos_desempeno(tecnico=""):
+    """Totales para la vista de desempeño. Si llega un técnico, solo cuenta sus tickets."""
+    filtro, params = "", []
+    if tecnico:
+        filtro, params = " WHERE asignado = ?", [tecnico]
+    with conectar() as con:
+        filas_estado = con.execute("SELECT estado, COUNT(*) AS n FROM tickets" + filtro + " GROUP BY estado", params).fetchall()
+        filas_prioridad = con.execute("SELECT prioridad, COUNT(*) AS n FROM tickets" + filtro + " GROUP BY prioridad", params).fetchall()
+        filas_categoria = con.execute("SELECT categoria, COUNT(*) AS n FROM tickets" + filtro + " GROUP BY categoria", params).fetchall()
+        filas_tecnico = con.execute(
+            "SELECT asignado, "
+            "SUM(CASE WHEN estado IN ('Abierto', 'En proceso') THEN 1 ELSE 0 END) AS pendientes, "
+            "SUM(CASE WHEN estado IN ('Resuelto', 'Cerrado') THEN 1 ELSE 0 END) AS resueltos, "
+            "COUNT(*) AS total "
+            "FROM tickets" + filtro + " GROUP BY asignado ORDER BY resueltos DESC, asignado", params
+        ).fetchall()
+    totales_estado = {e: 0 for e in ESTADOS}
+    for f in filas_estado:
+        totales_estado[f["estado"]] = f["n"]
+    totales_prioridad = {p: 0 for p in PRIORIDADES}
+    for f in filas_prioridad:
+        totales_prioridad[f["prioridad"]] = f["n"]
+    totales_categoria = {c: 0 for c in CATEGORIAS}
+    for f in filas_categoria:
+        totales_categoria[f["categoria"]] = f["n"]
+    tecnicos = []
+    for f in filas_tecnico:
+        porcentaje = round(f["resueltos"] * 100 / f["total"]) if f["total"] else 0
+        tecnicos.append({"nombre": f["asignado"], "pendientes": f["pendientes"],
+                         "resueltos": f["resueltos"], "total": f["total"], "porcentaje": porcentaje})
+    return totales_estado, totales_prioridad, totales_categoria, tecnicos
+
+
+def tecnicos_con_apellido():
+    """Lista de (nombre, "nombre apellidos") de técnicos y admins."""
+    with conectar() as con:
+        filas = con.execute("SELECT nombre, apellidos FROM usuarios WHERE rol IN ('tecnico', 'admin') ORDER BY nombre").fetchall()
+    return [(f["nombre"], (f["nombre"] + " " + f["apellidos"]).strip()) for f in filas]
+
+
+def buscar_tecnico(texto):
+    """Encuentra al técnico por nombre o apellido, sin importar mayúsculas ni acentos."""
+    texto = limpiar(texto)
+    if not texto:
+        return ""
+    opciones = [("Sin asignar", "Sin asignar")] + tecnicos_con_apellido()
+    for nombre, completo in opciones:
+        if texto in (limpiar(nombre), limpiar(completo)):
+            return nombre
+    for nombre, completo in opciones:
+        if texto in limpiar(completo):
+            return nombre
+    return ""
+
+
+@app.route("/desempeno")
+@login_requerido
+def desempeno():
+    if session.get("rol") != "admin":
+        abort(403)
+    tecnico = buscar_tecnico(request.args.get("tecnico", ""))
+    totales_estado, totales_prioridad, totales_categoria, tecnicos = datos_desempeno(tecnico)
+    return render_template(
+        "desempeno.html",
+        tecnico=tecnico,
+        busqueda=request.args.get("tecnico", ""),
+        lista=[c for _, c in tecnicos_con_apellido()],
+        estados=ESTADOS,
+        prioridades=PRIORIDADES,
+        categorias=CATEGORIAS,
+        totales_estado=totales_estado,
+        totales_prioridad=totales_prioridad,
+        totales_categoria=totales_categoria,
+        total=sum(totales_estado.values()),
+        tecnicos=tecnicos,
+    )
+
+
+@app.route("/desempeno/exportar")
+@login_requerido
+def exportar_desempeno():
+    if session.get("rol") != "admin":
+        abort(403)
+    tecnico = buscar_tecnico(request.args.get("tecnico", ""))
+    _, _, _, tecnicos = datos_desempeno(tecnico)
+    salida = io.StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["Tecnico", "Pendientes", "Resueltos", "Total", "Avance %"])
+    for t in tecnicos:
+        escritor.writerow([t["nombre"], t["pendientes"], t["resueltos"], t["total"], t["porcentaje"]])
+    if tecnico:
+        with conectar() as con:
+            filas = con.execute("SELECT * FROM tickets WHERE asignado = ? ORDER BY id DESC", (tecnico,)).fetchall()
+        escritor.writerow([])
+        escritor.writerow(["Folio", "Titulo", "Categoria", "Prioridad", "Estado", "Area", "Nivel", "Creado"])
+        for f in filas:
+            escritor.writerow(["MAT-" + str(f["id"]).zfill(3), f["titulo"], f["categoria"], f["prioridad"],
+                               f["estado"], f["area"], f["nivel"], f["creado"]])
+    nombre = "desempeno_" + (limpiar(tecnico).replace(" ", "_") if tecnico else "general") + ".csv"
+    return Response(salida.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=" + nombre})
+
+
+@app.route("/ticket/<int:ticket_id>/escalar", methods=["POST"])
+@login_requerido
+def escalar(ticket_id):
+    if session.get("rol") not in ("tecnico", "admin"):
+        abort(403)
+    destino = request.form.get("destino", "")
+    motivo = request.form.get("motivo", "").strip()
+    if destino not in NIVELES + DEPARTAMENTOS or not motivo:
+        flash("Elige a dónde lo escalas y escribe el motivo.")
+        return redirect(url_for("detalle", ticket_id=ticket_id))
+    with conectar() as con:
+        ticket = con.execute("SELECT id FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        if ticket is None:
+            abort(404)
+        if destino in NIVELES:
+            con.execute("UPDATE tickets SET nivel = ? WHERE id = ?", (destino, ticket_id))
+        else:
+            con.execute("UPDATE tickets SET area = ? WHERE id = ?", (destino, ticket_id))
+        con.execute(
+            "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+            (ticket_id, f"Sistema ({session['nombre']})", f"Escalado a {destino}. Motivo: {motivo}", ahora()),
+        )
+    flash("Ticket escalado a " + destino + ".")
+    return redirect(url_for("detalle", ticket_id=ticket_id))
 
 
 @app.route("/nuevo", methods=["GET", "POST"])
@@ -374,6 +480,8 @@ def detalle(ticket_id):
         comentarios=comentarios,
         estados=ESTADOS,
         tecnicos=lista_tecnicos(),
+        niveles=NIVELES,
+        departamentos=DEPARTAMENTOS,
         sugerencia=sugerencia, motivo=motivo,  
     )
 
@@ -555,13 +663,22 @@ def registro():
 @app.route("/mis_tickets")
 @login_requerido
 def mis_tickets():
+    pagina = request.args.get("pagina", 1, type=int)
     with conectar() as con:
-        filas = con.execute("SELECT * FROM tickets WHERE usuario = ? ORDER BY id DESC", (session["nombre"],)).fetchall()
+        total = con.execute("SELECT COUNT(*) FROM tickets WHERE usuario = ?", (session["nombre"],)).fetchone()[0]
+        paginas = max(1, (total + POR_PAGINA - 1) // POR_PAGINA)
+        pagina = min(max(1, pagina), paginas)
+        filas = con.execute(
+            "SELECT * FROM tickets WHERE usuario = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+            (session["nombre"], POR_PAGINA, (pagina - 1) * POR_PAGINA),
+        ).fetchall()
     tickets = [dict(f) for f in filas]
     for t in tickets:
-        t["limite"] = limite_sla(t)
+        t["limite"] = limite_sla(t).strftime("%Y-%m-%d %H:%M")
         t["vencido"] = esta_vencido(t)
-    return render_template("mis_tickets.html", tickets=tickets)
+    return render_template("mis_tickets.html", tickets=tickets, pagina=pagina, paginas=paginas, total=total)
+
+
 @app.route("/ticket/<int:ticket_id>/aplicar_sugerencia", methods=["POST"])
 @login_requerido
 def aplicar_sugerencia(ticket_id):

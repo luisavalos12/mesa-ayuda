@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Desempeño por técnico · Mesa de Ayuda TI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <style>
+    .tarjeta { border: 0; border-left: 5px solid; }
+    .tarjeta .numero { font-size: 2rem; font-weight: 700; line-height: 1; }
+    .tarjeta .icono { font-size: 2rem; opacity: .35; }
+    .caja-grafica { position: relative; height: 240px; }
+    a.tarjeta-link { text-decoration: none; color: inherit; }
+    a.tarjeta-link .card { transition: transform .15s, box-shadow .15s; }
+    a.tarjeta-link:hover .card { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.15) !important; }
+  </style>
+</head>
+<body class="bg-light">
+{% include "_menu.html" %}
+  <div class="container pb-4">
+{% set color_estado = {'Abierto': 'primary', 'En proceso': 'warning', 'Resuelto': 'success', 'Cerrado': 'secondary'} %}
+{% set icono_estado = {'Abierto': 'bi-envelope-open', 'En proceso': 'bi-hourglass-split', 'Resuelto': 'bi-check-circle', 'Cerrado': 'bi-archive'} %}
+{% set color_prioridad = {'Baja': 'success', 'Media': 'warning', 'Alta': 'danger'} %}
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+      <h2 class="h4 mb-0"><i class="bi bi-person-gear text-primary"></i> Desempeño {% if tecnico %}de {{ tecnico }}{% else %}general{% endif %}</h2>
+            <form method="get" class="d-flex gap-2">
+        <input type="text" name="tecnico" list="listaTecnicos" class="form-control" placeholder="Escribe un técnico..." value="{{ tecnico }}" onchange="this.form.submit()">
+        <datalist id="listaTecnicos">
+          {% for n in lista %}<option value="{{ n }}">{% endfor %}
+        </datalist>
+        <button class="btn btn-outline-primary"><i class="bi bi-search"></i></button>
+        {% if tecnico %}<a href="{{ url_for('desempeno') }}" class="btn btn-outline-secondary text-nowrap">Ver todos</a>{% endif %}
+        {% if busqueda and not tecnico %}<span class="text-danger small align-self-center">No encontré a "{{ busqueda }}"</span>{% endif %}
+        <a href="{{ url_for('exportar_desempeno', tecnico=tecnico) }}" class="btn btn-success text-nowrap"><i class="bi bi-download"></i> Exportar CSV</a>
+      </form>
+    </div>
+
+<div class="row g-3 mb-3">
+  <div class="col">
+    <a href="{{ url_for('inicio') }}" class="tarjeta-link">
+    <div class="card tarjeta border-dark shadow-sm h-100">
+      <div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="numero">{{ total }}</div><div class="text-muted">Tickets totales</div></div>
+        <i class="bi bi-ticket-perforated icono"></i>
+      </div>
+    </div>
+    </a>
+  </div>
+  {% for e in estados %}
+  <div class="col">
+    <a href="{{ url_for('inicio', estado=e) }}" class="tarjeta-link">
+    <div class="card tarjeta border-{{ color_estado.get(e, 'secondary') }} shadow-sm h-100">
+      <div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="numero text-{{ color_estado.get(e, 'secondary') }}">{{ totales_estado[e] }}</div><div class="text-muted">{{ e }}</div></div>
+        <i class="bi {{ icono_estado.get(e, 'bi-circle') }} icono text-{{ color_estado.get(e, 'secondary') }}"></i>
+      </div>
+    </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+<div class="row g-3 mb-4">
+  {% for p in prioridades %}
+  <div class="col-md-4">
+    <a href="{{ url_for('inicio', prioridad=p) }}" class="tarjeta-link">
+    <div class="card tarjeta border-{{ color_prioridad.get(p, 'secondary') }} shadow-sm h-100">
+      <div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="numero text-{{ color_prioridad.get(p, 'secondary') }}">{{ totales_prioridad[p] }}</div><div class="text-muted">Prioridad {{ p }}</div></div>
+        <i class="bi bi-flag-fill icono text-{{ color_prioridad.get(p, 'secondary') }}"></i>
+      </div>
+    </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center"><i class="bi bi-pie-chart"></i> Por estado</h6>
+      <div class="caja-grafica"><canvas id="graficaEstado"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center"><i class="bi bi-bar-chart"></i> Por prioridad</h6>
+      <div class="caja-grafica"><canvas id="graficaPrioridad"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm p-3">
+      <h6 class="text-center"><i class="bi bi-tags"></i> Por categoría</h6>
+      <div class="caja-grafica"><canvas id="graficaCategoria"></canvas></div>
+    </div>
+  </div>
+</div>
+
+    {% if tecnicos %}
+    <div class="card shadow-sm p-3 mb-4">
+      <h6 class="text-center"><i class="bi bi-person-gear"></i> Pendientes y resueltos por técnico</h6>
+      <div class="caja-grafica"><canvas id="graficaTecnico"></canvas></div>
+    </div>
+    <table class="table table-hover bg-white shadow-sm align-middle">
+      <thead class="table-dark">
+        <tr><th>Técnico</th><th>Pendientes</th><th>Resueltos</th><th>Total</th><th style="width: 30%">Avance</th></tr>
+      </thead>
+      <tbody>
+        {% for t in tecnicos %}
+        <tr>
+          <td><a href="{{ url_for('desempeno', tecnico=t.nombre) }}"><i class="bi bi-person-circle"></i> {{ t.nombre }}</a></td>
+          <td><span class="badge bg-warning text-dark">{{ t.pendientes }}</span></td>
+          <td><span class="badge bg-success">{{ t.resueltos }}</span></td>
+          <td>{{ t.total }}</td>
+          <td>
+            <div class="progress" role="progressbar" aria-valuenow="{{ t.porcentaje }}" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-bar bg-success" style="width: {{ t.porcentaje }}%">{{ t.porcentaje }}%</div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="alert alert-info">Todavía no hay tickets asignados.</div>
+    {% endif %}
+  </div>
+  <footer class="text-center text-muted small py-4">
+    &copy; 2026 Luis Jorge Garc&iacute;a Avalos &middot; Licencia MIT
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+  Chart.defaults.maintainAspectRatio = false;
+  new Chart(document.getElementById('graficaEstado'), {
+    type: 'doughnut',
+    data: {
+      labels: {{ estados | tojson }},
+      datasets: [{ data: {{ totales_estado.values() | list | tojson }},
+                   backgroundColor: ['#0d6efd', '#ffc107', '#198754', '#6c757d'] }]
+    },
+    options: { plugins: { legend: { position: 'bottom' } } }
+  });
+  new Chart(document.getElementById('graficaPrioridad'), {
+    type: 'bar',
+    data: {
+      labels: {{ prioridades | tojson }},
+      datasets: [{ label: 'Tickets', data: {{ totales_prioridad.values() | list | tojson }},
+                   backgroundColor: ['#198754', '#ffc107', '#dc3545'] }]
+    },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+  new Chart(document.getElementById('graficaCategoria'), {
+    type: 'bar',
+    data: {
+      labels: {{ categorias | tojson }},
+      datasets: [{ label: 'Tickets', data: {{ totales_categoria.values() | list | tojson }}, backgroundColor: '#6f42c1' }]
+    },
+    options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+  {% if tecnicos %}
+  new Chart(document.getElementById('graficaTecnico'), {
+    type: 'bar',
+    data: {
+      labels: {{ tecnicos | map(attribute='nombre') | list | tojson }},
+      datasets: [
+        { label: 'Pendientes', data: {{ tecnicos | map(attribute='pendientes') | list | tojson }}, backgroundColor: '#ffc107' },
+        { label: 'Resueltos', data: {{ tecnicos | map(attribute='resueltos') | list | tojson }}, backgroundColor: '#198754' }
+      ]
+    },
+    options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+  {% endif %}
+  </script>
+</body>
+</html>

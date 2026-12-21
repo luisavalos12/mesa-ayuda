@@ -1,0 +1,34 @@
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{{ url_for('inicio') }}"><i class="bi bi-headset"></i> Mesa de Ayuda TI</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuPrincipal">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="menuPrincipal">
+      {% if session.get('rol') == 'usuario' %}
+      <span class="navbar-text text-white me-auto">Bienvenido, {{ session['nombre'] }}.</span>
+      <a href="{{ url_for('nuevo') }}" class="btn btn-light text-primary fw-semibold me-2"><i class="bi bi-plus-lg"></i> Nuevo ticket</a>
+      <a href="{{ url_for('mis_tickets') }}" class="btn btn-outline-light me-3"><i class="bi bi-list-check"></i> Mis tickets</a>
+      {% else %}
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'inicio' %}active{% endif %}" href="{{ url_for('inicio') }}"><i class="bi bi-table"></i> Tickets</a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"><i class="bi bi-grid"></i> Más opciones</a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{{ url_for('exportar') }}"><i class="bi bi-download"></i> Exportar tickets</a></li>
+            {% if session.get('rol') == 'admin' %}
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item {% if request.endpoint == 'desempeno' %}active{% endif %}" href="{{ url_for('desempeno') }}"><i class="bi bi-person-gear"></i> Desempeño por técnico</a></li>
+            <li><a class="dropdown-item {% if request.endpoint == 'usuarios' %}active{% endif %}" href="{{ url_for('usuarios') }}"><i class="bi bi-people"></i> Administrar usuarios</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('registro') }}"><i class="bi bi-person-plus"></i> Nuevo usuario</a></li>
+            {% endif %}
+          </ul>
+        </li>
+      </ul>
+      <a href="{{ url_for('nuevo') }}" class="btn btn-light text-primary fw-semibold me-3"><i class="bi bi-plus-lg"></i> Nuevo ticket</a>
+      <span class="navbar-text text-white me-3"><i class="bi bi-person-circle"></i> {{ session['nombre'] }}</span>
+      {% endif %}
+      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-box-arrow-right"></i> Salir</a>
+    </div>
+  </div>
+</nav>

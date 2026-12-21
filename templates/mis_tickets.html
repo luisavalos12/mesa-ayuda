@@ -2,26 +2,22 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Mis tickets</title>
+  <title>Mis tickets · Mesa de Ayuda TI</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
-  <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="h3">Mis tickets</h1>
-      <div>
-        <span class="me-3 text-muted">Hola, {{ session['nombre'] }}</span>
-        <a href="{{ url_for('nuevo') }}" class="btn btn-primary">+ Nuevo ticket</a>
-        <a href="{{ url_for('logout') }}" class="btn btn-outline-secondary">Salir</a>
-      </div>
-    </div>
+{% include "_menu.html" %}
+  <div class="container pb-4">
+{% set color_estado = {'Abierto': 'primary', 'En proceso': 'warning', 'Resuelto': 'success', 'Cerrado': 'secondary'} %}
+    <h2 class="h4 mb-3"><i class="bi bi-list-check text-primary"></i> Mis tickets <small class="text-muted fs-6">({{ total }})</small></h2>
 
     {% with mensajes = get_flashed_messages() %}
       {% for m in mensajes %}<div class="alert alert-warning">{{ m }}</div>{% endfor %}
     {% endwith %}
 
-    <table class="table table-striped bg-white shadow-sm rounded">
-      <thead>
+    <table class="table table-hover bg-white shadow-sm align-middle">
+      <thead class="table-dark">
         <tr><th>Folio</th><th>Título</th><th>Estado</th><th>Prioridad</th><th>Creado</th><th>Límite</th><th>SLA</th></tr>
       </thead>
       <tbody>
@@ -29,7 +25,7 @@
         <tr>
           <td>MAT-{{ "%03d"|format(t['id']) }}</td>
           <td><a href="{{ url_for('detalle', ticket_id=t['id']) }}">{{ t['titulo'] }}</a></td>
-          <td>{{ t['estado'] }}</td>
+          <td><span class="badge bg-{{ color_estado.get(t['estado'], 'secondary') }}{% if t['estado'] == 'En proceso' %} text-dark{% endif %}">{{ t['estado'] }}</span></td>
           <td>{{ t['prioridad'] }}</td>
           <td>{{ t['creado'] }}</td>
           <td>{{ t['limite'] }}</td>
@@ -44,6 +40,25 @@
         {% endfor %}
       </tbody>
     </table>
+
+    {% if paginas > 1 %}
+    <nav>
+      <ul class="pagination justify-content-center">
+        <li class="page-item {% if pagina == 1 %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('mis_tickets', pagina=pagina - 1) }}">Anterior</a>
+        </li>
+        {% for n in range(1, paginas + 1) %}
+        <li class="page-item {% if n == pagina %}active{% endif %}">
+          <a class="page-link" href="{{ url_for('mis_tickets', pagina=n) }}">{{ n }}</a>
+        </li>
+        {% endfor %}
+        <li class="page-item {% if pagina == paginas %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('mis_tickets', pagina=pagina + 1) }}">Siguiente</a>
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
