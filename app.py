@@ -5,6 +5,8 @@ from functools import wraps
 
 import csv
 import io
+import json
+import urllib.request
 import smtplib
 from email.message import EmailMessage
 from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response
@@ -82,6 +84,57 @@ def sugerir_prioridad(titulo, descripcion):
     return "Baja", "No detecté urgencia"
 
 
+def sugerir_con_ia(titulo, descripcion):
+    """Pide a Gemini la prioridad. Si no hay llave o falla, regresa None y se usan las reglas."""
+    llave = os.environ.get("GEMINI_API_KEY")
+    if not llave:
+        return None
+    modelo = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    instrucciones = (
+        "Eres técnico de mesa de ayuda nivel 1. Clasifica la prioridad del ticket como Alta, Media o Baja. "
+        "Alta: afecta a muchas personas, detiene el trabajo o hay riesgo de seguridad. "
+        "Media: afecta a una persona pero hay forma de seguir trabajando, o algo falla a ratos. "
+        "Baja: dudas, peticiones o detalles menores. "
+        'Responde solo JSON: {"prioridad": "Alta|Media|Baja", "motivo": "frase corta en español, máximo 15 palabras"}.\n\n'
+        f"Título: {titulo}\nDescripción: {descripcion}"
+    )
+    cuerpo = json.dumps({
+        "contents": [{"parts": [{"text": instrucciones}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
+    }).encode("utf-8")
+    peticion = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
+        data=cuerpo,
+        headers={"Content-Type": "application/json", "x-goog-api-key": llave},
+    )
+    try:
+        with urllib.request.urlopen(peticion, timeout=10) as respuesta:
+            datos = json.loads(respuesta.read())
+        texto = datos["candidates"][0]["content"]["parts"][0]["text"]
+        resultado = json.loads(texto)
+        prioridad = str(resultado.get("prioridad", "")).capitalize()
+        if prioridad not in PRIORIDADES:
+            return None
+        return prioridad, str(resultado.get("motivo", "")).strip()[:120]
+    except Exception as e:
+        print("No se pudo usar la IA:", e)
+        return None
+
+
+def sugerencia_ticket(ticket):
+    """Usa la sugerencia guardada de Gemini; si no hay, las reglas."""
+    if ticket["ia_prioridad"]:
+        return ticket["ia_prioridad"], "Gemini: " + ticket["ia_motivo"]
+    return sugerir_prioridad(ticket["titulo"], ticket["descripcion"])
+
+
+def guardar_sugerencia_ia(con, ticket_id, titulo, descripcion):
+    resultado = sugerir_con_ia(titulo, descripcion)
+    if resultado:
+        con.execute("UPDATE tickets SET ia_prioridad = ?, ia_motivo = ? WHERE id = ?", (resultado[0], resultado[1], ticket_id))
+    return resultado
+
+
 
 def crear_tabla():
     with conectar() as con:
@@ -125,6 +178,10 @@ def crear_tabla():
             con.execute("ALTER TABLE tickets ADD COLUMN area TEXT NOT NULL DEFAULT 'TI'")
         if "nivel" not in columnas:
             con.execute("ALTER TABLE tickets ADD COLUMN nivel TEXT NOT NULL DEFAULT 'Nivel 1'")
+        if "ia_prioridad" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN ia_prioridad TEXT NOT NULL DEFAULT ''")
+        if "ia_motivo" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN ia_motivo TEXT NOT NULL DEFAULT ''")
     columnas_usuarios = [c["name"] for c in con.execute("PRAGMA table_info(usuarios)")]
     if "rol" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN rol TEXT NOT NULL DEFAULT 'tecnico'")
@@ -349,7 +406,7 @@ def inicio():
      for t in tickets:
          t["limite"] = limite_sla(t).strftime("%Y-%m-%d %H:%M")
          t["vencido"] = esta_vencido(t)
-         sugerencia, motivo = sugerir_prioridad(t["titulo"], t["descripcion"])
+         sugerencia, motivo = sugerencia_ticket(t)
          t["sugerencia"] = sugerencia
          t["motivo"] = motivo
      total_vencidos = sum(1 for t in tickets if t["vencido"])
@@ -529,6 +586,7 @@ def nuevo():
                 (titulo, descripcion, usuario, categoria, prioridad, asignado, ahora()),
             )
             ticket_id = cursor.lastrowid
+            guardar_sugerencia_ia(con, ticket_id, titulo, descripcion)
             if asignado == "Sin asignar":
                 texto = "No había técnicos disponibles; el ticket quedó sin asignar."
             else:
@@ -558,7 +616,11 @@ def detalle(ticket_id):
         comentarios = con.execute(
             "SELECT * FROM comentarios WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ).fetchall()
-    sugerencia, motivo = sugerir_prioridad(ticket["titulo"], ticket["descripcion"])
+        # Tickets viejos: se le pregunta a la IA una sola vez y se guarda
+        if not ticket["ia_prioridad"] and session.get("rol") == "tecnico":
+            if guardar_sugerencia_ia(con, ticket_id, ticket["titulo"], ticket["descripcion"]):
+                ticket = con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    sugerencia, motivo = sugerencia_ticket(ticket)
     return render_template(
         "detalle.html",
         ticket=ticket,
@@ -763,7 +825,7 @@ def aplicar_sugerencia(ticket_id):
         ticket = con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if ticket is None:
             abort(404)
-        sugerencia, motivo = sugerir_prioridad(ticket["titulo"], ticket["descripcion"])
+        sugerencia, motivo = sugerencia_ticket(ticket)
         con.execute("UPDATE tickets SET prioridad = ? WHERE id = ?", (sugerencia, ticket_id))
     flash("Prioridad actualizada a " + sugerencia + " según la IA.")
     return redirect(url_for("detalle", ticket_id=ticket_id))
