@@ -121,6 +121,62 @@ def sugerir_con_ia(titulo, descripcion):
         return None
 
 
+PALABRAS_VACIAS = {"para", "como", "pero", "este", "esta", "tiene", "tengo", "puedo", "cuando", "desde",
+                   "sobre", "porque", "donde", "favor", "hola", "ayuda", "problema", "ticket"}
+
+
+def palabras_clave(texto):
+    """Palabras de más de 3 letras, sin acentos ni palabras vacías."""
+    palabras = "".join(c if c.isalnum() else " " for c in limpiar(texto)).split()
+    return {p for p in palabras if len(p) > 3 and p not in PALABRAS_VACIAS}
+
+
+def articulos_relacionados(con, titulo, descripcion, categoria, limite=3):
+    """Artículos de la base de conocimiento más parecidos al ticket."""
+    claves = palabras_clave(titulo + " " + descripcion)
+    resultado = []
+    for a in con.execute("SELECT * FROM articulos").fetchall():
+        puntos = len(claves & palabras_clave(a["titulo"] + " " + a["solucion"]))
+        if a["categoria"] == categoria:
+            puntos += 1
+        if puntos >= 2:
+            resultado.append((puntos, a))
+    resultado.sort(key=lambda x: (-x[0], -x[1]["id"]))
+    return [a for _, a in resultado[:limite]]
+
+
+def sugerir_solucion_ia(ticket, articulos):
+    """Pide a Gemini pasos para resolver el ticket, usando los artículos parecidos."""
+    llave = os.environ.get("GEMINI_API_KEY")
+    if not llave:
+        return None
+    modelo = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    contexto = "\n\n".join(f"Artículo: {a['titulo']}\nSolución: {a['solucion']}" for a in articulos) or "No hay artículos parecidos."
+    instrucciones = (
+        "Eres técnico de mesa de ayuda nivel 1. Propón cómo resolver el ticket en máximo 5 pasos cortos y numerados, "
+        "en español y sin formato markdown. Si algún artículo de la base de conocimiento aplica, úsalo primero. "
+        "Si hace falta, termina con cuándo escalar a nivel 2.\n\n"
+        f"Base de conocimiento:\n{contexto}\n\n"
+        f"Ticket: {ticket['titulo']}\nCategoría: {ticket['categoria']}\nDescripción: {ticket['descripcion']}"
+    )
+    cuerpo = json.dumps({
+        "contents": [{"parts": [{"text": instrucciones}]}],
+        "generationConfig": {"temperature": 0.2},
+    }).encode("utf-8")
+    peticion = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
+        data=cuerpo,
+        headers={"Content-Type": "application/json", "x-goog-api-key": llave},
+    )
+    try:
+        with urllib.request.urlopen(peticion, timeout=15) as respuesta:
+            datos = json.loads(respuesta.read())
+        return datos["candidates"][0]["content"]["parts"][0]["text"].strip()[:1500]
+    except Exception as e:
+        print("No se pudo usar la IA:", e)
+        return None
+
+
 def sugerencia_ticket(ticket):
     """Usa la sugerencia guardada de Gemini; si no hay, las reglas."""
     if ticket["ia_prioridad"]:
@@ -169,6 +225,17 @@ def crear_tabla():
                 apellidos TEXT NOT NULL DEFAULT '',
                 correo TEXT NOT NULL DEFAULT '',
                 password_hash TEXT NOT NULL
+            )
+        """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS articulos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titulo TEXT NOT NULL,
+                categoria TEXT NOT NULL,
+                solucion TEXT NOT NULL,
+                autor TEXT NOT NULL,
+                ticket_id INTEGER,
+                creado TEXT NOT NULL
             )
         """)
         columnas = [c["name"] for c in con.execute("PRAGMA table_info(tickets)")]
@@ -705,6 +772,7 @@ def detalle(ticket_id):
         comentarios = con.execute(
             "SELECT * FROM comentarios WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ).fetchall()
+        relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
         # Tickets viejos: se le pregunta a la IA una sola vez y se guarda
         if not ticket["ia_prioridad"] and session.get("rol") == "tecnico":
             if guardar_sugerencia_ia(con, ticket_id, ticket["titulo"], ticket["descripcion"]):
@@ -718,7 +786,9 @@ def detalle(ticket_id):
         tecnicos=tecnicos_con_estatus(),
         niveles=NIVELES,
         departamentos=DEPARTAMENTOS,
-        sugerencia=sugerencia, motivo=motivo,  
+        sugerencia=sugerencia, motivo=motivo,
+        relacionados=relacionados,
+        categorias=CATEGORIAS,
     )
 
 
@@ -814,6 +884,81 @@ def comentar(ticket_id):
             avisar_usuario(con, ticket_id, "nuevo comentario", f"{session['nombre']} escribió:\n{texto}")
     return redirect(url_for("detalle", ticket_id=ticket_id))
 
+
+
+@app.route("/ticket/<int:ticket_id>/sugerir_solucion", methods=["POST"])
+@login_requerido
+def sugerir_solucion(ticket_id):
+    """Gemini propone pasos para resolver el ticket y se guardan en la bitácora."""
+    if session.get("rol") not in ("tecnico", "admin"):
+        abort(403)
+    with conectar() as con:
+        ticket = con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        if ticket is None:
+            abort(404)
+        relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
+        texto = sugerir_solucion_ia(ticket, relacionados)
+        if texto:
+            con.execute(
+                "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+                (ticket_id, "Gemini (sugerencia)", texto, ahora()),
+            )
+            flash("Gemini dejó una propuesta de solución en la bitácora.")
+        else:
+            flash("No se pudo consultar a Gemini. Revisa la llave GEMINI_API_KEY.")
+    return redirect(url_for("detalle", ticket_id=ticket_id))
+
+
+@app.route("/conocimiento")
+@login_requerido
+def conocimiento():
+    q = request.args.get("q", "").strip()
+    categoria = request.args.get("categoria", "")
+    consulta, params = "SELECT * FROM articulos WHERE 1 = 1", []
+    if q:
+        consulta += " AND (titulo LIKE ? OR solucion LIKE ?)"
+        params += [f"%{q}%", f"%{q}%"]
+    if categoria in CATEGORIAS:
+        consulta += " AND categoria = ?"
+        params.append(categoria)
+    with conectar() as con:
+        articulos = con.execute(consulta + " ORDER BY id DESC", params).fetchall()
+    return render_template("conocimiento.html", articulos=articulos, q=q,
+                           categoria=categoria, categorias=CATEGORIAS)
+
+
+@app.route("/conocimiento/nuevo", methods=["POST"])
+@login_requerido
+def nuevo_articulo():
+    if session.get("rol") not in ("tecnico", "admin"):
+        abort(403)
+    titulo = request.form.get("titulo", "").strip()
+    categoria = request.form.get("categoria", "")
+    solucion = request.form.get("solucion", "").strip()
+    ticket_id = request.form.get("ticket_id", type=int)
+    if not titulo or not solucion or categoria not in CATEGORIAS:
+        flash("Faltan datos: título, categoría y solución son obligatorios.")
+    else:
+        with conectar() as con:
+            con.execute(
+                "INSERT INTO articulos (titulo, categoria, solucion, autor, ticket_id, creado) VALUES (?, ?, ?, ?, ?, ?)",
+                (titulo, categoria, solucion, session["nombre"], ticket_id, ahora()),
+            )
+        flash("Artículo guardado en la base de conocimiento.")
+    if ticket_id:
+        return redirect(url_for("detalle", ticket_id=ticket_id))
+    return redirect(url_for("conocimiento"))
+
+
+@app.route("/conocimiento/<int:articulo_id>/eliminar", methods=["POST"])
+@login_requerido
+def eliminar_articulo(articulo_id):
+    if session.get("rol") != "admin":
+        abort(403)
+    with conectar() as con:
+        con.execute("DELETE FROM articulos WHERE id = ?", (articulo_id,))
+    flash("Artículo eliminado.")
+    return redirect(url_for("conocimiento"))
 
 
 @app.route("/ticket/<int:ticket_id>/eliminar", methods=["POST"])

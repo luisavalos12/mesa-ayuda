@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Base de conocimiento · Mesa de Ayuda TI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+{% include "_menu.html" %}
+  <div class="container pb-4" style="max-width: 900px;">
+    {% set es_staff = session.get('rol') in ('tecnico', 'admin') %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+      <h2 class="h4 mb-0"><i class="bi bi-book text-primary"></i> Base de conocimiento <small class="text-muted fs-6">({{ articulos|length }})</small></h2>
+      {% if es_staff %}
+      <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#cajaArticulo"><i class="bi bi-plus-lg"></i> Nuevo artículo</button>
+      {% endif %}
+    </div>
+
+    {% with mensajes = get_flashed_messages() %}
+      {% for m in mensajes %}<div class="alert alert-warning">{{ m }}</div>{% endfor %}
+    {% endwith %}
+
+    {% if es_staff %}
+    <div class="collapse mb-3" id="cajaArticulo">
+      <form method="post" action="{{ url_for('nuevo_articulo') }}" class="card card-body shadow-sm">
+        <div class="row g-2 mb-2">
+          <div class="col-md-8"><input type="text" name="titulo" class="form-control" placeholder="Título, por ejemplo: Outlook no sincroniza el correo" required></div>
+          <div class="col-md-4">
+            <select name="categoria" class="form-select" required>
+              {% for c in categorias %}<option>{{ c }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <textarea name="solucion" class="form-control mb-2" rows="4" placeholder="Pasos de la solución" required></textarea>
+        <div><button class="btn btn-primary">Guardar artículo</button></div>
+      </form>
+    </div>
+    {% endif %}
+
+    <form method="get" class="d-flex gap-2 mb-3">
+      <input type="text" name="q" class="form-control" placeholder="Buscar solución..." value="{{ q }}">
+      <select name="categoria" class="form-select" style="max-width: 220px;">
+        <option value="">Todas las categorías</option>
+        {% for c in categorias %}<option {% if c == categoria %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-outline-primary"><i class="bi bi-search"></i></button>
+      {% if q or categoria %}<a href="{{ url_for('conocimiento') }}" class="btn btn-outline-secondary text-nowrap">Limpiar</a>{% endif %}
+    </form>
+
+    {% for a in articulos %}
+    <div class="card shadow-sm mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <h3 class="h6 mb-1">{{ a['titulo'] }}</h3>
+          <span class="badge bg-secondary">{{ a['categoria'] }}</span>
+        </div>
+        <p class="mb-2" style="white-space: pre-line;">{{ a['solucion'] }}</p>
+        <small class="text-muted">
+          Por {{ a['autor'] }} · {{ a['creado'] }}
+          {% if a['ticket_id'] and es_staff %} · <a href="{{ url_for('detalle', ticket_id=a['ticket_id']) }}">MAT-{{ '%03d' % a['ticket_id'] }}</a>{% endif %}
+        </small>
+        {% if session.get('rol') == 'admin' %}
+        <form method="post" action="{{ url_for('eliminar_articulo', articulo_id=a['id']) }}" class="d-inline float-end" onsubmit="return confirm('¿Eliminar este artículo?');">
+          <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="alert alert-info">No hay artículos{% if q or categoria %} con esa búsqueda{% endif %}.</div>
+    {% endfor %}
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

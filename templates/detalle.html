@@ -124,13 +124,52 @@
     </div>
     {% endif %}
 
+    {% if relacionados or es_staff %}
+    <div class="bg-white p-4 shadow-sm rounded mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0"><i class="bi bi-book text-primary"></i> Base de conocimiento</h2>
+        {% if es_staff %}
+        <form method="post" action="{{ url_for('sugerir_solucion', ticket_id=ticket['id']) }}">
+          <button class="btn btn-sm btn-outline-primary"><i class="bi bi-stars"></i> Sugerir solución con Gemini</button>
+        </form>
+        {% endif %}
+      </div>
+      {% for a in relacionados %}
+      <details class="border-start border-3 border-primary ps-3 mb-2">
+        <summary class="fw-semibold">{{ a['titulo'] }} <span class="badge bg-secondary">{{ a['categoria'] }}</span></summary>
+        <p class="mb-0 mt-1" style="white-space: pre-line;">{{ a['solucion'] }}</p>
+      </details>
+      {% else %}
+      <p class="text-muted mb-0">No hay artículos parecidos todavía.</p>
+      {% endfor %}
+      {% if es_staff and ticket['estado'] in ('Resuelto', 'Cerrado') %}
+      <button type="button" class="btn btn-sm btn-success mt-3" data-bs-toggle="collapse" data-bs-target="#cajaArticulo"><i class="bi bi-journal-plus"></i> Guardar como artículo</button>
+      <div class="collapse mt-2" id="cajaArticulo">
+        <form method="post" action="{{ url_for('nuevo_articulo') }}">
+          <input type="hidden" name="ticket_id" value="{{ ticket['id'] }}">
+          <div class="row g-2 mb-2">
+            <div class="col-md-8"><input type="text" name="titulo" class="form-control" value="{{ ticket['titulo'] }}" required></div>
+            <div class="col-md-4">
+              <select name="categoria" class="form-select">
+                {% for c in categorias %}<option {% if c == ticket['categoria'] %}selected{% endif %}>{{ c }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <textarea name="solucion" class="form-control mb-2" rows="4" placeholder="¿Qué hiciste para resolverlo?" required></textarea>
+          <button class="btn btn-success btn-sm">Guardar</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
     <div class="bg-white p-4 shadow-sm rounded">
       <h2 class="h5 mb-3">Bitácora</h2>
       {% for c in comentarios %}
       <div class="border-start border-3 ps-3 mb-3">
         <strong>{{ c['autor'] }}</strong>
         <small class="text-muted">· {{ c['creado'] }}</small>
-        <div>{{ c['texto'] }}</div>
+        <div style="white-space: pre-line;">{{ c['texto'] }}</div>
       </div>
       {% else %}
       <p class="text-muted">Sin comentarios todavía.</p>
