@@ -251,6 +251,35 @@ def avisar_asignacion(con, ticket_id, asignado):
     )
 
 
+def repartir_tickets(con, tecnico, estatus):
+    """Si el técnico queda Ausente, reparte sus pendientes.
+    Si queda Disponible, toma los tickets que estaban Sin asignar."""
+    if estatus == "Ausente":
+        filas = con.execute(
+            "SELECT id FROM tickets WHERE asignado = ? AND estado IN ('Abierto', 'En proceso') ORDER BY id",
+            (tecnico,),
+        ).fetchall()
+    elif estatus == "Disponible":
+        filas = con.execute(
+            "SELECT id FROM tickets WHERE asignado = 'Sin asignar' AND estado IN ('Abierto', 'En proceso') ORDER BY id"
+        ).fetchall()
+    else:
+        return 0
+    for fila in filas:
+        nuevo = elegir_tecnico(con)
+        con.execute("UPDATE tickets SET asignado = ? WHERE id = ?", (nuevo, fila["id"]))
+        if estatus == "Ausente":
+            texto = f"Reasignado de {tecnico} a {nuevo} porque {tecnico} está Ausente."
+        else:
+            texto = f"Asignado a {nuevo} porque ya hay técnicos disponibles."
+        con.execute(
+            "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+            (fila["id"], "Sistema", texto, ahora()),
+        )
+        avisar_asignacion(con, fila["id"], nuevo)
+    return len(filas)
+
+
 def avisar_usuario(con, ticket_id, asunto, mensaje):
     """Manda correo al usuario que levantó el ticket."""
     ticket = con.execute("SELECT usuario, titulo FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
@@ -292,11 +321,16 @@ def cambiar_disponibilidad():
     else:
         with conectar() as con:
             con.execute("UPDATE usuarios SET disponibilidad = ? WHERE id = ?", (valor, session["usuario_id"]))
-        flash("Tu estatus ahora es: " + valor + ".")
+            movidos = repartir_tickets(con, session["nombre"], valor)
+        mensaje = "Tu estatus ahora es: " + valor + "."
+        if movidos:
+            mensaje += f" Se reasignaron {movidos} ticket(s)."
+        flash(mensaje)
     siguiente = request.form.get("siguiente", "")
     if not siguiente.startswith("/") or siguiente.startswith("//"):
         siguiente = url_for("inicio")
     return redirect(siguiente)
+
 
 crear_tabla()
 
