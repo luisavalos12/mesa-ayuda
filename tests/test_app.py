@@ -153,3 +153,17 @@ def test_usuario_no_crea_articulos(cliente):
     entrar(cliente, "ana")
     respuesta = cliente.post("/conocimiento/nuevo", data={"titulo": "x", "categoria": "Otro", "solucion": "y"})
     assert respuesta.status_code == 403
+
+
+def test_usuario_no_ve_base_de_conocimiento(cliente):
+    entrar(cliente, "ana")
+    assert cliente.get("/conocimiento").status_code == 403
+
+
+def test_tecnico_edita_articulo(cliente):
+    entrar(cliente, "mario")
+    cliente.post("/conocimiento/nuevo", data={"titulo": "VPN no conecta", "categoria": "Red",
+                                              "solucion": "Reiniciar el cliente"})
+    cliente.post("/conocimiento/1/editar", data={"titulo": "VPN no conecta", "categoria": "Red",
+                                                 "solucion": "Actualizar el cliente de VPN"})
+    assert "Actualizar el cliente de VPN" in cliente.get("/conocimiento").get_data(as_text=True)

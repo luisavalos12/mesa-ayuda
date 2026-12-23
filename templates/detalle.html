@@ -124,15 +124,13 @@
     </div>
     {% endif %}
 
-    {% if relacionados or es_staff %}
+    {% if es_staff %}
     <div class="bg-white p-4 shadow-sm rounded mb-4">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <h2 class="h5 mb-0"><i class="bi bi-book text-primary"></i> Base de conocimiento</h2>
-        {% if es_staff %}
         <form method="post" action="{{ url_for('sugerir_solucion', ticket_id=ticket['id']) }}">
           <button class="btn btn-sm btn-outline-primary"><i class="bi bi-stars"></i> Sugerir solución con Gemini</button>
         </form>
-        {% endif %}
       </div>
       {% for a in relacionados %}
       <details class="border-start border-3 border-primary ps-3 mb-2">
@@ -142,7 +140,7 @@
       {% else %}
       <p class="text-muted mb-0">No hay artículos parecidos todavía.</p>
       {% endfor %}
-      {% if es_staff and ticket['estado'] in ('Resuelto', 'Cerrado') %}
+      {% if ticket['estado'] in ('Resuelto', 'Cerrado') %}
       <button type="button" class="btn btn-sm btn-success mt-3" data-bs-toggle="collapse" data-bs-target="#cajaArticulo"><i class="bi bi-journal-plus"></i> Guardar como artículo</button>
       <div class="collapse mt-2" id="cajaArticulo">
         <form method="post" action="{{ url_for('nuevo_articulo') }}">

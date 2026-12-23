@@ -772,7 +772,9 @@ def detalle(ticket_id):
         comentarios = con.execute(
             "SELECT * FROM comentarios WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ).fetchall()
-        relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
+        relacionados = []
+        if session.get("rol") in ("tecnico", "admin"):
+            relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
         # Tickets viejos: se le pregunta a la IA una sola vez y se guarda
         if not ticket["ia_prioridad"] and session.get("rol") == "tecnico":
             if guardar_sugerencia_ia(con, ticket_id, ticket["titulo"], ticket["descripcion"]):
@@ -912,6 +914,8 @@ def sugerir_solucion(ticket_id):
 @app.route("/conocimiento")
 @login_requerido
 def conocimiento():
+    if session.get("rol") not in ("tecnico", "admin"):
+        abort(403)
     q = request.args.get("q", "").strip()
     categoria = request.args.get("categoria", "")
     consulta, params = "SELECT * FROM articulos WHERE 1 = 1", []
@@ -947,6 +951,29 @@ def nuevo_articulo():
         flash("Artículo guardado en la base de conocimiento.")
     if ticket_id:
         return redirect(url_for("detalle", ticket_id=ticket_id))
+    return redirect(url_for("conocimiento"))
+
+
+@app.route("/conocimiento/<int:articulo_id>/editar", methods=["POST"])
+@login_requerido
+def editar_articulo(articulo_id):
+    if session.get("rol") not in ("tecnico", "admin"):
+        abort(403)
+    titulo = request.form.get("titulo", "").strip()
+    categoria = request.form.get("categoria", "")
+    solucion = request.form.get("solucion", "").strip()
+    if not titulo or not solucion or categoria not in CATEGORIAS:
+        flash("Faltan datos: título, categoría y solución son obligatorios.")
+        return redirect(url_for("conocimiento"))
+    with conectar() as con:
+        existe = con.execute("SELECT id FROM articulos WHERE id = ?", (articulo_id,)).fetchone()
+        if existe is None:
+            abort(404)
+        con.execute(
+            "UPDATE articulos SET titulo = ?, categoria = ?, solucion = ? WHERE id = ?",
+            (titulo, categoria, solucion, articulo_id),
+        )
+    flash("Artículo actualizado.")
     return redirect(url_for("conocimiento"))
 
 

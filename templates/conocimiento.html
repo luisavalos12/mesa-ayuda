@@ -9,19 +9,15 @@
 <body class="bg-light">
 {% include "_menu.html" %}
   <div class="container pb-4" style="max-width: 900px;">
-    {% set es_staff = session.get('rol') in ('tecnico', 'admin') %}
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <h2 class="h4 mb-0"><i class="bi bi-book text-primary"></i> Base de conocimiento <small class="text-muted fs-6">({{ articulos|length }})</small></h2>
-      {% if es_staff %}
       <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#cajaArticulo"><i class="bi bi-plus-lg"></i> Nuevo artículo</button>
-      {% endif %}
     </div>
 
     {% with mensajes = get_flashed_messages() %}
       {% for m in mensajes %}<div class="alert alert-warning">{{ m }}</div>{% endfor %}
     {% endwith %}
 
-    {% if es_staff %}
     <div class="collapse mb-3" id="cajaArticulo">
       <form method="post" action="{{ url_for('nuevo_articulo') }}" class="card card-body shadow-sm">
         <div class="row g-2 mb-2">
@@ -36,7 +32,6 @@
         <div><button class="btn btn-primary">Guardar artículo</button></div>
       </form>
     </div>
-    {% endif %}
 
     <form method="get" class="d-flex gap-2 mb-3">
       <input type="text" name="q" class="form-control" placeholder="Buscar solución..." value="{{ q }}">
@@ -56,15 +51,34 @@
           <span class="badge bg-secondary">{{ a['categoria'] }}</span>
         </div>
         <p class="mb-2" style="white-space: pre-line;">{{ a['solucion'] }}</p>
-        <small class="text-muted">
-          Por {{ a['autor'] }} · {{ a['creado'] }}
-          {% if a['ticket_id'] and es_staff %} · <a href="{{ url_for('detalle', ticket_id=a['ticket_id']) }}">MAT-{{ '%03d' % a['ticket_id'] }}</a>{% endif %}
-        </small>
-        {% if session.get('rol') == 'admin' %}
-        <form method="post" action="{{ url_for('eliminar_articulo', articulo_id=a['id']) }}" class="d-inline float-end" onsubmit="return confirm('¿Eliminar este artículo?');">
-          <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
-        </form>
-        {% endif %}
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <small class="text-muted">
+            Por {{ a['autor'] }} · {{ a['creado'] }}
+            {% if a['ticket_id'] %} · <a href="{{ url_for('detalle', ticket_id=a['ticket_id']) }}">MAT-{{ '%03d' % a['ticket_id'] }}</a>{% endif %}
+          </small>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#editar{{ a['id'] }}"><i class="bi bi-pencil"></i> Editar</button>
+            {% if session.get('rol') == 'admin' %}
+            <form method="post" action="{{ url_for('eliminar_articulo', articulo_id=a['id']) }}" onsubmit="return confirm('¿Eliminar este artículo?');">
+              <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+        <div class="collapse mt-3" id="editar{{ a['id'] }}">
+          <form method="post" action="{{ url_for('editar_articulo', articulo_id=a['id']) }}">
+            <div class="row g-2 mb-2">
+              <div class="col-md-8"><input type="text" name="titulo" class="form-control" value="{{ a['titulo'] }}" required></div>
+              <div class="col-md-4">
+                <select name="categoria" class="form-select">
+                  {% for c in categorias %}<option {% if c == a['categoria'] %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+            <textarea name="solucion" class="form-control mb-2" rows="4" required>{{ a['solucion'] }}</textarea>
+            <button class="btn btn-sm btn-primary">Guardar cambios</button>
+          </form>
+        </div>
       </div>
     </div>
     {% else %}

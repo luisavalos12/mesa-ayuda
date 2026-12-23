@@ -17,7 +17,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 |---|---|
 | **Admin (maestro)** | Todo lo del técnico, más **reasignar tickets**, la vista de **Desempeño por técnico**, registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario. No recibe tickets |
 | **Técnico** | Recibe tickets automáticamente; ver, filtrar, editar, **escalar**, cerrar y eliminar tickets; cambiar su estatus (Disponible, No disponible o Ausente); exportar a CSV; levantar tickets solo a su nombre |
-| **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket", "Mis tickets" (paginado de 5 en 5) y "Soluciones"; solo ve sus propios tickets y califica la atención al cerrarse |
+| **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket" y "Mis tickets" (paginado de 5 en 5); solo ve sus propios tickets y califica la atención al cerrarse |
 
 Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla de tickets, y las opciones extra están en el desplegable "Más opciones".
 
@@ -53,12 +53,12 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Solo se califica una vez y la calificación queda en la bitácora
 - El admin ve el **promedio de satisfacción por técnico** en Desempeño
 
-### Base de conocimiento
+### Base de conocimiento (técnicos y admin)
+- Solo la ven y la editan técnicos y admin; el admin también puede eliminar artículos
 - Artículos con título, categoría y pasos de solución; búsqueda por texto y categoría
 - El técnico guarda la solución de un ticket resuelto como artículo con un clic
 - Cada ticket muestra los **artículos parecidos** (por palabras clave y categoría)
 - Botón **"Sugerir solución con Gemini"**: la IA propone pasos usando los artículos parecidos y los deja en la bitácora
-- Los usuarios consultan las soluciones desde "Soluciones" para resolver dudas por su cuenta
 
 ### Desempeño por técnico (admin)
 - Tarjetas y **gráficas con Chart.js:** tickets por estado (dona), por prioridad (barras), por categoría (barras horizontales) y pendientes contra resueltos por técnico
@@ -154,7 +154,7 @@ pip install pytest
 python -m pytest
 ```
 
-Son 13 pruebas (sesión y permisos, asignación, disponibilidad, encuesta y base de conocimiento) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
+Son 15 pruebas (sesión y permisos, asignación, disponibilidad, encuesta y base de conocimiento) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 

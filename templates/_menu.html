@@ -8,8 +8,7 @@
       {% if session.get('rol') == 'usuario' %}
       <span class="navbar-text text-white me-auto">Bienvenido, {{ session['nombre'] }}.</span>
       <a href="{{ url_for('nuevo') }}" class="btn btn-light text-primary fw-semibold me-2"><i class="bi bi-plus-lg"></i> Nuevo ticket</a>
-      <a href="{{ url_for('mis_tickets') }}" class="btn btn-outline-light me-2"><i class="bi bi-list-check"></i> Mis tickets</a>
-      <a href="{{ url_for('conocimiento') }}" class="btn btn-outline-light me-3"><i class="bi bi-book"></i> Soluciones</a>
+      <a href="{{ url_for('mis_tickets') }}" class="btn btn-outline-light me-3"><i class="bi bi-list-check"></i> Mis tickets</a>
       {% else %}
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link {% if request.endpoint == 'inicio' %}active{% endif %}" href="{{ url_for('inicio') }}"><i class="bi bi-table"></i> Tickets</a></li>
