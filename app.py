@@ -182,6 +182,10 @@ def crear_tabla():
             con.execute("ALTER TABLE tickets ADD COLUMN ia_prioridad TEXT NOT NULL DEFAULT ''")
         if "ia_motivo" not in columnas:
             con.execute("ALTER TABLE tickets ADD COLUMN ia_motivo TEXT NOT NULL DEFAULT ''")
+        if "calificacion" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN calificacion INTEGER NOT NULL DEFAULT 0")
+        if "opinion" not in columnas:
+            con.execute("ALTER TABLE tickets ADD COLUMN opinion TEXT NOT NULL DEFAULT ''")
     columnas_usuarios = [c["name"] for c in con.execute("PRAGMA table_info(usuarios)")]
     if "rol" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN rol TEXT NOT NULL DEFAULT 'tecnico'")
@@ -496,7 +500,8 @@ def datos_desempeno(tecnico=""):
             "SELECT asignado, "
             "SUM(CASE WHEN estado IN ('Abierto', 'En proceso') THEN 1 ELSE 0 END) AS pendientes, "
             "SUM(CASE WHEN estado IN ('Resuelto', 'Cerrado') THEN 1 ELSE 0 END) AS resueltos, "
-            "COUNT(*) AS total "
+            "COUNT(*) AS total, "
+            "ROUND(AVG(NULLIF(calificacion, 0)), 1) AS satisfaccion "
             "FROM tickets" + filtro + " GROUP BY asignado ORDER BY resueltos DESC, asignado", params
         ).fetchall()
     totales_estado = {e: 0 for e in ESTADOS}
@@ -512,7 +517,8 @@ def datos_desempeno(tecnico=""):
     for f in filas_tecnico:
         porcentaje = round(f["resueltos"] * 100 / f["total"]) if f["total"] else 0
         tecnicos.append({"nombre": f["asignado"], "pendientes": f["pendientes"],
-                         "resueltos": f["resueltos"], "total": f["total"], "porcentaje": porcentaje})
+                         "resueltos": f["resueltos"], "total": f["total"], "porcentaje": porcentaje,
+                         "satisfaccion": f["satisfaccion"]})
     return totales_estado, totales_prioridad, totales_categoria, tecnicos
 
 
@@ -609,6 +615,35 @@ def escalar(ticket_id):
             (ticket_id, f"Sistema ({session['nombre']})", f"Escalado a {destino}. Motivo: {motivo}", ahora()),
         )
     flash("Ticket escalado a " + destino + ".")
+    return redirect(url_for("detalle", ticket_id=ticket_id))
+
+
+@app.route("/ticket/<int:ticket_id>/calificar", methods=["POST"])
+@login_requerido
+def calificar(ticket_id):
+    """El usuario que levantó el ticket califica la atención (1 a 5 estrellas)."""
+    estrellas = request.form.get("calificacion", "")
+    opinion = request.form.get("opinion", "").strip()
+    with conectar() as con:
+        ticket = con.execute("SELECT usuario, estado, calificacion FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        if ticket is None:
+            abort(404)
+        if ticket["usuario"] != session["nombre"]:
+            abort(403)
+        if ticket["estado"] not in ("Resuelto", "Cerrado") or ticket["calificacion"]:
+            flash("Este ticket no se puede calificar.")
+        elif estrellas not in ("1", "2", "3", "4", "5"):
+            flash("Elige de 1 a 5 estrellas.")
+        else:
+            con.execute("UPDATE tickets SET calificacion = ?, opinion = ? WHERE id = ?", (int(estrellas), opinion, ticket_id))
+            texto = "Calificación: " + "★" * int(estrellas) + "☆" * (5 - int(estrellas))
+            if opinion:
+                texto += " · " + opinion
+            con.execute(
+                "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+                (ticket_id, session["nombre"], texto, ahora()),
+            )
+            flash("¡Gracias por calificar la atención!")
     return redirect(url_for("detalle", ticket_id=ticket_id))
 
 

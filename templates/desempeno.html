@@ -24,7 +24,7 @@
 
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <h2 class="h4 mb-0"><i class="bi bi-person-gear text-primary"></i> Desempeño {% if tecnico %}de {{ tecnico }}{% else %}general{% endif %}</h2>
-            <form method="get" class="d-flex gap-2">
+      <form method="get" class="d-flex gap-2">
         <input type="text" name="tecnico" list="listaTecnicos" class="form-control" placeholder="Escribe un técnico..." value="{{ tecnico }}" onchange="this.form.submit()">
         <datalist id="listaTecnicos">
           {% for n in lista %}<option value="{{ n }}">{% endfor %}
@@ -103,7 +103,7 @@
     </div>
     <table class="table table-hover bg-white shadow-sm align-middle">
       <thead class="table-dark">
-        <tr><th>Técnico</th><th>Pendientes</th><th>Resueltos</th><th>Total</th><th style="width: 30%">Avance</th></tr>
+        <tr><th>Técnico</th><th>Pendientes</th><th>Resueltos</th><th>Total</th><th>Satisfacción</th><th style="width: 30%">Avance</th></tr>
       </thead>
       <tbody>
         {% for t in tecnicos %}
@@ -112,6 +112,7 @@
           <td><span class="badge bg-warning text-dark">{{ t.pendientes }}</span></td>
           <td><span class="badge bg-success">{{ t.resueltos }}</span></td>
           <td>{{ t.total }}</td>
+          <td>{% if t.satisfaccion %}<span class="text-warning">★</span> {{ t.satisfaccion }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
           <td>
             <div class="progress" role="progressbar" aria-valuenow="{{ t.porcentaje }}" aria-valuemin="0" aria-valuemax="100">
               <div class="progress-bar bg-success" style="width: {{ t.porcentaje }}%">{{ t.porcentaje }}%</div>

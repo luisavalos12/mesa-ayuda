@@ -81,7 +81,7 @@
             {% endfor %}
           </select>
         </div>
-                <div class="col">
+        <div class="col">
           <label class="form-label">Asignado a</label>
           {% if session.get('rol') == 'admin' %}
           <select name="asignado" class="form-select">
@@ -101,6 +101,28 @@
       <p class="mb-0"><strong>Estado:</strong> {{ ticket['estado'] }} · <strong>Asignado a:</strong> {{ ticket['asignado'] }}</p>
       {% endif %}
     </div>
+
+    {% if session.get('nombre') == ticket['usuario'] and ticket['estado'] in ('Resuelto', 'Cerrado') %}
+    <div class="bg-white p-4 shadow-sm rounded mb-4">
+      {% if ticket['calificacion'] %}
+      <h2 class="h5"><i class="bi bi-star-fill text-warning"></i> Tu calificación</h2>
+      <p class="fs-4 text-warning mb-1">{{ '★' * ticket['calificacion'] }}{{ '☆' * (5 - ticket['calificacion']) }}</p>
+      {% if ticket['opinion'] %}<p class="mb-0 text-muted">{{ ticket['opinion'] }}</p>{% endif %}
+      {% else %}
+      <h2 class="h5"><i class="bi bi-star text-warning"></i> ¿Cómo te atendimos?</h2>
+      <form method="post" action="{{ url_for('calificar', ticket_id=ticket['id']) }}">
+        <div class="mb-2">
+          {% for n in range(1, 6) %}
+          <input type="radio" class="btn-check" name="calificacion" id="estrella{{ n }}" value="{{ n }}" required>
+          <label class="btn btn-outline-warning" for="estrella{{ n }}">{{ n }} ★</label>
+          {% endfor %}
+        </div>
+        <textarea name="opinion" class="form-control mb-2" rows="2" placeholder="Comentario (opcional)"></textarea>
+        <button class="btn btn-warning">Enviar calificación</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
 
     <div class="bg-white p-4 shadow-sm rounded">
       <h2 class="h5 mb-3">Bitácora</h2>
