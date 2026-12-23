@@ -1,0 +1,155 @@
+"""Pruebas automáticas de la Mesa de Ayuda TI. Se corren con: python -m pytest"""
+import os
+import sys
+
+import pytest
+from werkzeug.security import generate_password_hash
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.pop("GEMINI_API_KEY", None)  # las pruebas no llaman a Gemini
+os.environ.pop("MAIL_USER", None)       # ni mandan correos
+import app as mesa
+
+
+@pytest.fixture
+def cliente(tmp_path):
+    """Base de datos nueva y vacía para cada prueba."""
+    mesa.DB = str(tmp_path / "prueba.db")
+    mesa.app.config["TESTING"] = True
+    mesa.crear_tabla()
+    with mesa.conectar() as con:
+        for usuario, nombre, rol in [("ana", "Ana", "usuario"), ("beto", "Beto", "usuario"),
+                                     ("mario", "Mario", "tecnico"), ("lucia", "Lucia", "tecnico"),
+                                     ("admin", "Admin", "admin")]:
+            con.execute(
+                "INSERT INTO usuarios (usuario, nombre, password_hash, rol) VALUES (?, ?, ?, ?)",
+                (usuario, nombre, generate_password_hash("clave123"), rol),
+            )
+    return mesa.app.test_client()
+
+
+def entrar(cliente, usuario):
+    return cliente.post("/login", data={"usuario": usuario, "password": "clave123"})
+
+
+def crear_ticket(cliente, titulo="Outlook no sincroniza", descripcion="No llegan correos nuevos", categoria="Software"):
+    return cliente.post("/nuevo", data={"titulo": titulo, "descripcion": descripcion,
+                                        "categoria": categoria, "prioridad": "Media"})
+
+
+def ticket(ticket_id=1):
+    with mesa.conectar() as con:
+        return con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+
+
+def cambiar_estado(cliente, estado, ticket_id=1):
+    return cliente.post(f"/ticket/{ticket_id}/actualizar",
+                        data={"estado": estado, "asignado": ticket(ticket_id)["asignado"]})
+
+
+# --- Sesión y permisos ---
+
+def test_sin_sesion_manda_al_login(cliente):
+    respuesta = cliente.get("/")
+    assert respuesta.status_code == 302
+    assert "/login" in respuesta.headers["Location"]
+
+
+def test_contrasena_incorrecta(cliente):
+    respuesta = cliente.post("/login", data={"usuario": "ana", "password": "mala"}, follow_redirects=True)
+    assert "incorrectos" in respuesta.get_data(as_text=True)
+
+
+def test_usuario_no_ve_desempeno(cliente):
+    entrar(cliente, "ana")
+    assert cliente.get("/desempeno").status_code == 403
+
+
+def test_usuario_no_ve_ticket_ajeno(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    cliente.get("/logout")
+    entrar(cliente, "beto")
+    assert cliente.get("/ticket/1").status_code == 403
+
+
+# --- Tickets y asignación ---
+
+def test_ticket_se_asigna_a_un_tecnico(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    assert ticket()["asignado"] in ("Mario", "Lucia")
+    assert ticket()["usuario"] == "Ana"
+
+
+def test_reparte_carga_entre_tecnicos(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    crear_ticket(cliente, titulo="Impresora atascada")
+    assert {ticket(1)["asignado"], ticket(2)["asignado"]} == {"Mario", "Lucia"}
+
+
+def test_ausente_reparte_sus_tickets(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    dueno = ticket()["asignado"]
+    otro = "Lucia" if dueno == "Mario" else "Mario"
+    cliente.get("/logout")
+    entrar(cliente, dueno.lower())
+    cliente.post("/disponibilidad", data={"disponibilidad": "Ausente"})
+    assert ticket()["asignado"] == otro
+
+
+def test_sin_tecnicos_queda_sin_asignar_y_se_toma_al_volver(cliente):
+    with mesa.conectar() as con:
+        con.execute("UPDATE usuarios SET disponibilidad = 'Ausente' WHERE rol = 'tecnico'")
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    assert ticket()["asignado"] == "Sin asignar"
+    cliente.get("/logout")
+    entrar(cliente, "mario")
+    cliente.post("/disponibilidad", data={"disponibilidad": "Disponible"})
+    assert ticket()["asignado"] == "Mario"
+
+
+def test_prioridad_por_reglas():
+    prioridad, _ = mesa.sugerir_prioridad("Todo bien", "Solo una duda sobre el fondo de pantalla")
+    assert prioridad == "Baja"
+
+
+# --- Encuesta de satisfacción ---
+
+def test_calificar_ticket_resuelto(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    cliente.get("/logout")
+    entrar(cliente, "admin")
+    cambiar_estado(cliente, "Resuelto")
+    cliente.get("/logout")
+    entrar(cliente, "ana")
+    cliente.post("/ticket/1/calificar", data={"calificacion": "4", "opinion": "Rápido"})
+    assert ticket()["calificacion"] == 4
+
+
+def test_no_se_califica_ticket_abierto(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    cliente.post("/ticket/1/calificar", data={"calificacion": "5"})
+    assert ticket()["calificacion"] == 0
+
+
+# --- Base de conocimiento ---
+
+def test_articulo_aparece_en_ticket_parecido(cliente):
+    entrar(cliente, "mario")
+    cliente.post("/conocimiento/nuevo", data={"titulo": "Outlook no sincroniza correo",
+                                              "categoria": "Software",
+                                              "solucion": "Reparar el perfil de Outlook"})
+    crear_ticket(cliente, titulo="Outlook sin correos", descripcion="Outlook no sincroniza")
+    assert "Reparar el perfil de Outlook" in cliente.get("/ticket/1").get_data(as_text=True)
+
+
+def test_usuario_no_crea_articulos(cliente):
+    entrar(cliente, "ana")
+    respuesta = cliente.post("/conocimiento/nuevo", data={"titulo": "x", "categoria": "Otro", "solucion": "y"})
+    assert respuesta.status_code == 403
