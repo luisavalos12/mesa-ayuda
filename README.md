@@ -1,5 +1,7 @@
 # Mesa de Ayuda TI
 
+[![Pruebas](https://github.com/luisavalos12/mesa-ayuda/actions/workflows/pruebas.yml/badge.svg)](https://github.com/luisavalos12/mesa-ayuda/actions/workflows/pruebas.yml)
+
 Sistema web de gestión de tickets para soporte técnico (Helpdesk N1), hecho con **Python, Flask y SQLite**.
 
 Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Generation México (2026) para practicar el ciclo de vida de un incidente: registro, priorización, asignación, seguimiento, SLA y cierre.
@@ -15,7 +17,7 @@ Proyecto personal desarrollado durante el bootcamp de Helpdesk IT y Redes de Gen
 |---|---|
 | **Admin (maestro)** | Todo lo del técnico, más **reasignar tickets**, la vista de **Desempeño por técnico**, registrar, editar y eliminar usuarios, y levantar tickets a nombre de otro usuario. No recibe tickets |
 | **Técnico** | Recibe tickets automáticamente; ver, filtrar, editar, **escalar**, cerrar y eliminar tickets; cambiar su estatus (Disponible, No disponible o Ausente); exportar a CSV; levantar tickets solo a su nombre |
-| **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket" y "Mis tickets" (paginado de 5 en 5); solo ve sus propios tickets |
+| **Usuario de departamento** | Pantalla sencilla con "Nuevo ticket", "Mis tickets" (paginado de 5 en 5) y "Soluciones"; solo ve sus propios tickets y califica la atención al cerrarse |
 
 Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla de tickets, y las opciones extra están en el desplegable "Más opciones".
 
@@ -27,6 +29,7 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Categorías: Hardware, Software, Red, Cuentas y accesos, Otro
 - **Asignación automática:** cada ticket nuevo se asigna al técnico **Disponible** con menos tickets pendientes; si nadie está disponible, queda "Sin asignar"
 - Cada técnico cambia su estatus desde el menú (Disponible, No disponible o Ausente) y solo los disponibles reciben tickets
+- **Reasignación automática:** si un técnico se pone Ausente, sus tickets pendientes pasan a otro técnico disponible; y cuando alguien vuelve a estar Disponible, toma los tickets que estaban "Sin asignar". Todo queda en la bitácora
 - Solo el admin puede reasignar; al elegir técnico ve el estatus de cada uno
 - Aviso por correo al técnico cuando se le asigna un ticket
 - **Aviso por correo al usuario** cuando su ticket cambia de estado o cuando alguien más le agrega un comentario
@@ -45,9 +48,22 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Marca y alerta de tickets vencidos
 - Exportación de tickets a CSV
 
+### Encuesta de satisfacción
+- Cuando un ticket queda Resuelto o Cerrado, el usuario que lo levantó lo califica de **1 a 5 estrellas** con un comentario opcional
+- Solo se califica una vez y la calificación queda en la bitácora
+- El admin ve el **promedio de satisfacción por técnico** en Desempeño
+
+### Base de conocimiento
+- Artículos con título, categoría y pasos de solución; búsqueda por texto y categoría
+- El técnico guarda la solución de un ticket resuelto como artículo con un clic
+- Cada ticket muestra los **artículos parecidos** (por palabras clave y categoría)
+- Botón **"Sugerir solución con Gemini"**: la IA propone pasos usando los artículos parecidos y los deja en la bitácora
+- Los usuarios consultan las soluciones desde "Soluciones" para resolver dudas por su cuenta
+
 ### Desempeño por técnico (admin)
 - Tarjetas y **gráficas con Chart.js:** tickets por estado (dona), por prioridad (barras), por categoría (barras horizontales) y pendientes contra resueltos por técnico
 - Buscador de técnico por nombre o apellido, con sugerencias mientras escribes y sin importar mayúsculas ni acentos
+- Columna de **satisfacción promedio** de cada técnico
 - **Exportación a CSV** del desempeño general o de un solo técnico
 
 ### Sugerencia de prioridad con IA (Gemini)
@@ -86,7 +102,8 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - SQLite (base de datos)
 - HTML, Jinja2 y Bootstrap 5 (interfaz)
 - Chart.js (gráficas del tablero)
-- API de Gemini (sugerencia de prioridad con IA)
+- API de Gemini (sugerencia de prioridad y de solución con IA)
+- pytest y GitHub Actions (pruebas automáticas)
 - PyInstaller (ejecutable para Windows)
 - Ubuntu Server, Gunicorn, Nginx, systemd y Cloudflare Tunnel (despliegue)
 - Git y GitHub (control de versiones)
@@ -129,6 +146,15 @@ python app.py
 Abre en el navegador la dirección local que muestra la terminal (puerto 5000). Desde el admin puedes registrar técnicos y usuarios de departamento. La base de datos `tickets.db` se crea sola la primera vez.
 
 > Para producción, define la variable de entorno `SECRET_KEY` con un valor propio. Para la sugerencia con IA, define `GEMINI_API_KEY` con una llave de Google AI Studio (opcional; sin ella se usan las reglas). La llave nunca va en el código.
+
+### Pruebas automáticas
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+Son 13 pruebas (sesión y permisos, asignación, disponibilidad, encuesta y base de conocimiento) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 
@@ -182,6 +208,8 @@ mesa-ayuda/
 ├── MesaAyudaTI.spec        # Configuración de PyInstaller
 ├── requirements.txt        # Dependencias
 ├── LICENSE                 # Licencia MIT
+├── tests/test_app.py       # Pruebas automáticas (pytest)
+├── .github/workflows/      # GitHub Actions corre las pruebas en cada push
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
 ├── templates/
 │   ├── _menu.html          # Menú superior según el rol
@@ -189,7 +217,8 @@ mesa-ayuda/
 │   ├── index.html          # Tarjetas, filtros y tabla de tickets
 │   ├── desempeno.html      # Desempeño por técnico, gráficas y CSV (admin)
 │   ├── nuevo.html          # Alta de tickets
-│   ├── detalle.html        # Detalle, estado, escalar, IA y bitácora
+│   ├── detalle.html        # Detalle, estado, escalar, IA, encuesta, artículos y bitácora
+│   ├── conocimiento.html   # Base de conocimiento
 │   ├── editar.html         # Edición de tickets
 │   ├── mis_tickets.html    # Vista del usuario de departamento (paginada)
 │   ├── olvide.html         # Solicitar recuperación de contraseña
@@ -217,6 +246,10 @@ mesa-ayuda/
 - [x] Exportar desempeño por técnico a CSV
 - [x] Asignación automática según disponibilidad del técnico
 - [x] Sugerencia de prioridad con IA (Gemini)
+- [x] Reasignación automática por disponibilidad
+- [x] Encuesta de satisfacción
+- [x] Base de conocimiento con sugerencia de solución (Gemini)
+- [x] Pruebas automáticas con GitHub Actions
 
 ## Autor y licencia
 
