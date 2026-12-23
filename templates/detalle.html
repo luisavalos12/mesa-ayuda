@@ -165,7 +165,7 @@
       <h2 class="h5 mb-3">Bitácora</h2>
       {% for c in comentarios %}
       <div class="border-start border-3 ps-3 mb-3">
-        <strong>{{ c['autor'] }}</strong>
+        <strong>{{ iconos.get(c['autor'], '⚙️') }} {{ c['autor'] }}</strong>
         <small class="text-muted">· {{ c['creado'] }}</small>
         <div style="white-space: pre-line;">{{ c['texto'] }}</div>
       </div>

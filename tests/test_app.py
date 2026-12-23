@@ -184,3 +184,14 @@ def test_nombres_en_minusculas_se_corrigen(cliente):
     with mesa.conectar() as con:
         u = con.execute("SELECT nombre, apellidos FROM usuarios WHERE correo = 's@x.com'").fetchone()
     assert (u["nombre"], u["apellidos"]) == ("Sandra", "López Ruiz")
+
+
+# --- Iconos de perfil ---
+
+def test_usuario_cambia_su_icono(cliente):
+    entrar(cliente, "ana")
+    cliente.post("/icono", data={"icono": "🐢"})
+    assert "🐢" in cliente.get("/mis_tickets").get_data(as_text=True)
+    cliente.post("/icono", data={"icono": "no-valido"})
+    with mesa.conectar() as con:
+        assert con.execute("SELECT icono FROM usuarios WHERE usuario = 'ana'").fetchone()["icono"] == "🐢"

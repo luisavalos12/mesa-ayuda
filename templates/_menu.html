@@ -46,9 +46,22 @@
         </ul>
       </div>
       {% else %}
-      <span class="navbar-text text-white me-3"><i class="bi bi-person-circle"></i> {{ session['nombre'] }}</span>
+      <span class="navbar-text text-white me-3">{{ session['nombre'] }}</span>
       {% endif %}
       {% endif %}
+      <div class="dropdown me-2">
+        <button class="btn btn-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" title="Cambiar icono">
+          <span class="fs-5">{{ mi_icono }}</span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end p-2" style="width: 13rem;">
+          <form method="post" action="{{ url_for('cambiar_icono') }}" class="d-flex flex-wrap gap-1">
+            <input type="hidden" name="siguiente" value="{{ request.path }}">
+            {% for i in opciones_iconos %}
+            <button name="icono" value="{{ i }}" class="btn btn-sm fs-5 {% if i == mi_icono %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ i }}</button>
+            {% endfor %}
+          </form>
+        </div>
+      </div>
       <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-box-arrow-right"></i> Salir</a>
     </div>
   </div>

@@ -26,6 +26,7 @@ DEPARTAMENTOS = ["Ventas", "Contabilidad", "Recursos Humanos", "Operaciones", "T
 NIVELES = ["Nivel 1", "Nivel 2"]
 DISPONIBILIDAD = ["Disponible", "No disponible", "Ausente"]
 POR_PAGINA = 5
+ICONOS = ["🙂", "😎", "🐱", "🐶", "🐢", "🦊", "🐼", "🚀", "🎧", "💻", "⚽", "🌵"]
 
 
 def conectar():
@@ -283,6 +284,8 @@ def crear_tabla():
         con.execute("ALTER TABLE usuarios ADD COLUMN correo TEXT NOT NULL DEFAULT ''")
     if "disponibilidad" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN disponibilidad TEXT NOT NULL DEFAULT 'Disponible'")
+    if "icono" not in columnas_usuarios:
+        con.execute("ALTER TABLE usuarios ADD COLUMN icono TEXT NOT NULL DEFAULT '🙂'")
     normalizar_nombres(con)
     con.commit()   
 
@@ -393,12 +396,31 @@ def avisar_usuario(con, ticket_id, asunto, mensaje):
 
 @app.context_processor
 def datos_menu():
-    """Le pasa al menú la disponibilidad del técnico en sesión."""
-    if session.get("rol") != "tecnico":
+    """Le pasa al menú el icono del usuario y la disponibilidad del técnico en sesión."""
+    if "usuario_id" not in session:
         return {}
     with conectar() as con:
-        fila = con.execute("SELECT disponibilidad FROM usuarios WHERE id = ?", (session.get("usuario_id"),)).fetchone()
-    return {"mi_disponibilidad": fila["disponibilidad"] if fila else "Disponible", "opciones_disponibilidad": DISPONIBILIDAD}
+        fila = con.execute("SELECT disponibilidad, icono FROM usuarios WHERE id = ?", (session.get("usuario_id"),)).fetchone()
+    datos = {"mi_icono": fila["icono"] if fila else "🙂", "opciones_iconos": ICONOS}
+    if session.get("rol") == "tecnico":
+        datos["mi_disponibilidad"] = fila["disponibilidad"] if fila else "Disponible"
+        datos["opciones_disponibilidad"] = DISPONIBILIDAD
+    return datos
+
+
+@app.route("/icono", methods=["POST"])
+@login_requerido
+def cambiar_icono():
+    icono = request.form.get("icono", "")
+    if icono not in ICONOS:
+        flash("Icono no válido.")
+    else:
+        with conectar() as con:
+            con.execute("UPDATE usuarios SET icono = ? WHERE id = ?", (icono, session["usuario_id"]))
+    siguiente = request.form.get("siguiente", "")
+    if not siguiente.startswith("/") or siguiente.startswith("//"):
+        siguiente = url_for("inicio")
+    return redirect(siguiente)
 
 
 @app.route("/disponibilidad", methods=["POST"])
@@ -792,6 +814,7 @@ def detalle(ticket_id):
         comentarios = con.execute(
             "SELECT * FROM comentarios WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ).fetchall()
+        iconos = {f["nombre"]: f["icono"] for f in con.execute("SELECT nombre, icono FROM usuarios")}
         relacionados = []
         if session.get("rol") in ("tecnico", "admin"):
             relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
@@ -811,6 +834,7 @@ def detalle(ticket_id):
         sugerencia=sugerencia, motivo=motivo,
         relacionados=relacionados,
         categorias=CATEGORIAS,
+        iconos=iconos,
     )
 
 
@@ -1135,7 +1159,7 @@ def usuarios():
     if session.get("rol") != "admin":
         abort(403)
     with conectar() as con:
-        lista = con.execute("SELECT id, usuario, nombre, apellidos, correo, rol, departamento, disponibilidad FROM usuarios ORDER BY nombre").fetchall()
+        lista = con.execute("SELECT id, usuario, nombre, apellidos, correo, rol, departamento, disponibilidad, icono FROM usuarios ORDER BY nombre").fetchall()
     return render_template("usuarios.html", usuarios=lista)
 
 @app.route("/usuario/<int:user_id>/editar", methods=["GET", "POST"])
