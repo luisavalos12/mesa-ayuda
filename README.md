@@ -154,7 +154,7 @@ pip install pytest
 python -m pytest
 ```
 
-Son 15 pruebas (sesión y permisos, asignación, disponibilidad, encuesta y base de conocimiento) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
+Son 16 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento y nombres) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 

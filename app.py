@@ -192,6 +192,25 @@ def guardar_sugerencia_ia(con, ticket_id, titulo, descripcion):
 
 
 
+def formato_nombre(texto):
+    """Primera letra de cada palabra en mayúscula: 'sandra lópez' -> 'Sandra López'."""
+    return " ".join(p[0].upper() + p[1:] for p in texto.split())
+
+
+def normalizar_nombres(con):
+    """Corrige nombres guardados en minúsculas y los tickets que los usan."""
+    for u in con.execute("SELECT id, nombre, apellidos FROM usuarios").fetchall():
+        nombre = formato_nombre(u["nombre"])
+        apellidos = formato_nombre(u["apellidos"])
+        if nombre != u["nombre"] or apellidos != u["apellidos"]:
+            con.execute("UPDATE usuarios SET nombre = ?, apellidos = ? WHERE id = ?", (nombre, apellidos, u["id"]))
+        # Mismo nombre escrito distinto (luis / Luis) se junta en uno solo
+        con.execute("UPDATE tickets SET usuario = ? WHERE lower(usuario) = lower(?) AND usuario != ?", (nombre, nombre, nombre))
+        con.execute("UPDATE tickets SET asignado = ? WHERE lower(asignado) = lower(?) AND asignado != ?", (nombre, nombre, nombre))
+        con.execute("UPDATE comentarios SET autor = ? WHERE lower(autor) = lower(?) AND autor != ?", (nombre, nombre, nombre))
+        con.execute("UPDATE articulos SET autor = ? WHERE lower(autor) = lower(?) AND autor != ?", (nombre, nombre, nombre))
+
+
 def crear_tabla():
     with conectar() as con:
         con.execute("""
@@ -264,6 +283,7 @@ def crear_tabla():
         con.execute("ALTER TABLE usuarios ADD COLUMN correo TEXT NOT NULL DEFAULT ''")
     if "disponibilidad" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN disponibilidad TEXT NOT NULL DEFAULT 'Disponible'")
+    normalizar_nombres(con)
     con.commit()   
 
 
@@ -1038,8 +1058,8 @@ def registro():
     if session.get("rol") != "admin":
         abort(403)
     if request.method == "POST":
-        nombre = request.form.get("nombre", "").strip()
-        apellidos = request.form.get("apellidos", "").strip()
+        nombre = formato_nombre(request.form.get("nombre", ""))
+        apellidos = formato_nombre(request.form.get("apellidos", ""))
         correo = request.form.get("correo", "").strip()
         password = request.form.get("password", "")
         rol = request.form.get("rol", "tecnico")
@@ -1128,8 +1148,8 @@ def editar_usuario(user_id):
         if u is None:
             abort(404)
         if request.method == "POST":
-            nombre = request.form.get("nombre", "").strip()
-            apellidos = request.form.get("apellidos", "").strip()
+            nombre = formato_nombre(request.form.get("nombre", ""))
+            apellidos = formato_nombre(request.form.get("apellidos", ""))
             correo = request.form.get("correo", "").strip()
             rol = request.form.get("rol", "tecnico")
             departamento = request.form.get("departamento", "TI")

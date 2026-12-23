@@ -167,3 +167,20 @@ def test_tecnico_edita_articulo(cliente):
     cliente.post("/conocimiento/1/editar", data={"titulo": "VPN no conecta", "categoria": "Red",
                                                  "solucion": "Actualizar el cliente de VPN"})
     assert "Actualizar el cliente de VPN" in cliente.get("/conocimiento").get_data(as_text=True)
+
+
+# --- Nombres ---
+
+def test_nombres_en_minusculas_se_corrigen(cliente):
+    with mesa.conectar() as con:
+        con.execute("UPDATE usuarios SET nombre = 'mario' WHERE usuario = 'mario'")
+        con.execute("INSERT INTO tickets (titulo, descripcion, usuario, categoria, prioridad, asignado, creado) "
+                    "VALUES ('x', 'y', 'Ana', 'Otro', 'Baja', 'mario', '2026-12-23 10:00')")
+    mesa.crear_tabla()
+    assert ticket()["asignado"] == "Mario"
+    entrar(cliente, "admin")
+    cliente.post("/registro", data={"nombre": "sandra", "apellidos": "lópez ruiz", "correo": "s@x.com",
+                                    "password": "clave123", "rol": "usuario", "departamento": "Ventas"})
+    with mesa.conectar() as con:
+        u = con.execute("SELECT nombre, apellidos FROM usuarios WHERE correo = 's@x.com'").fetchone()
+    assert (u["nombre"], u["apellidos"]) == ("Sandra", "López Ruiz")
