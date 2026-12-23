@@ -16,6 +16,7 @@ def cliente(tmp_path):
     """Base de datos nueva y vacía para cada prueba."""
     mesa.DB = str(tmp_path / "prueba.db")
     mesa.app.config["TESTING"] = True
+    mesa.app.config["CSRF"] = False   # se prueba aparte en test_post_sin_token_se_rechaza
     mesa.crear_tabla()
     with mesa.conectar() as con:
         for usuario, nombre, rol in [("ana", "Ana", "usuario"), ("beto", "Beto", "usuario"),
@@ -195,3 +196,21 @@ def test_usuario_cambia_su_icono(cliente):
     cliente.post("/icono", data={"icono": "no-valido"})
     with mesa.conectar() as con:
         assert con.execute("SELECT icono FROM usuarios WHERE usuario = 'ana'").fetchone()["icono"] == "🐢"
+
+# --- Seguridad ---
+
+def test_bloqueo_tras_5_intentos(cliente):
+    for _ in range(5):
+        cliente.post("/login", data={"usuario": "ana", "password": "mala"})
+    respuesta = entrar(cliente, "ana")   # ahora con la contraseña correcta
+    assert "bloqueada" in respuesta.get_data(as_text=True)
+    assert cliente.get("/").status_code == 302   # sigue sin sesión
+
+
+def test_post_sin_token_se_rechaza(cliente):
+    mesa.app.config["CSRF"] = True
+    assert cliente.post("/login", data={"usuario": "ana", "password": "clave123"}).status_code == 400
+    pagina = cliente.get("/login").get_data(as_text=True)
+    token = pagina.split('name="csrf_token" value="')[1].split('"')[0]
+    respuesta = cliente.post("/login", data={"usuario": "ana", "password": "clave123", "csrf_token": token})
+    assert respuesta.status_code == 302

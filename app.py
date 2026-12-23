@@ -1,4 +1,6 @@
 import os
+import re
+import secrets
 import sqlite3
 from datetime import datetime, timedelta
 from functools import wraps
@@ -18,6 +20,9 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "solo-para-desarrollo")
+app.config["CSRF"] = True       # las pruebas lo apagan, salvo la prueba de CSRF
+MAX_INTENTOS = 5                # intentos fallidos antes de bloquear la cuenta
+MINUTOS_BLOQUEO = 15
 DB = "tickets.db"
 ESTADOS = ["Abierto", "En proceso", "Resuelto", "Cerrado"]
 CATEGORIAS = ["Hardware", "Software", "Red", "Cuentas y accesos", "Otro"]
@@ -284,6 +289,10 @@ def crear_tabla():
         con.execute("ALTER TABLE usuarios ADD COLUMN correo TEXT NOT NULL DEFAULT ''")
     if "disponibilidad" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN disponibilidad TEXT NOT NULL DEFAULT 'Disponible'")
+    if "intentos" not in columnas_usuarios:
+        con.execute("ALTER TABLE usuarios ADD COLUMN intentos INTEGER NOT NULL DEFAULT 0")
+    if "bloqueado_hasta" not in columnas_usuarios:
+        con.execute("ALTER TABLE usuarios ADD COLUMN bloqueado_hasta TEXT NOT NULL DEFAULT ''")
     if "icono" not in columnas_usuarios:
         con.execute("ALTER TABLE usuarios ADD COLUMN icono TEXT NOT NULL DEFAULT '🙂'")
     normalizar_nombres(con)
@@ -448,6 +457,35 @@ def cambiar_disponibilidad():
 crear_tabla()
 
 
+# --- Protección CSRF ---
+# Cada sesión tiene un token secreto. Todos los formularios POST lo llevan escondido
+# y el servidor rechaza cualquier POST que no traiga el mismo token.
+
+def token_csrf():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    return session["csrf"]
+
+
+@app.before_request
+def revisar_csrf():
+    if request.method == "POST" and app.config.get("CSRF"):
+        enviado = request.form.get("csrf_token", "")
+        if not enviado or not secrets.compare_digest(enviado, session.get("csrf", "")):
+            abort(400, "La página expiró. Recárgala e inténtalo de nuevo.")
+
+
+@app.after_request
+def agregar_token_a_formularios(respuesta):
+    """Mete el token escondido en cada <form method="post"> de las páginas HTML."""
+    if respuesta.mimetype == "text/html" and not respuesta.direct_passthrough:
+        html = respuesta.get_data(as_text=True)
+        if re.search(r'<form[^>]*method=["\']post["\']', html, re.IGNORECASE):
+            campo = '<input type="hidden" name="csrf_token" value="' + token_csrf() + '">'
+            html = re.sub(r'(<form[^>]*method=["\']post["\'][^>]*>)', r"\1" + campo, html, flags=re.IGNORECASE)
+            respuesta.set_data(html)
+    return respuesta
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -456,7 +494,15 @@ def login():
             u = con.execute(
                 "SELECT * FROM usuarios WHERE usuario = ?", (request.form["usuario"],)
             ).fetchone()
+        ahora_dt = datetime.now()
+        if u and u["bloqueado_hasta"] and ahora_dt < datetime.strptime(u["bloqueado_hasta"], "%Y-%m-%d %H:%M:%S"):
+            faltan = datetime.strptime(u["bloqueado_hasta"], "%Y-%m-%d %H:%M:%S") - ahora_dt
+            minutos = int(faltan.total_seconds() // 60) + 1
+            flash(f"Cuenta bloqueada por demasiados intentos. Intenta de nuevo en {minutos} minuto(s).")
+            return render_template("login.html")
         if u and check_password_hash(u["password_hash"], request.form["password"]):
+            with conectar() as con:
+                con.execute("UPDATE usuarios SET intentos = 0, bloqueado_hasta = '' WHERE id = ?", (u["id"],))
             session.clear()
             session["usuario_id"] = u["id"]
             session["nombre"] = u["nombre"]
@@ -468,6 +514,15 @@ def login():
             if not siguiente.startswith("/") or siguiente.startswith("//"):
                 siguiente = url_for("inicio")
             return redirect(siguiente)
+        if u:
+            intentos = u["intentos"] + 1
+            with conectar() as con:
+                if intentos >= MAX_INTENTOS:
+                    hasta = (ahora_dt + timedelta(minutes=MINUTOS_BLOQUEO)).strftime("%Y-%m-%d %H:%M:%S")
+                    con.execute("UPDATE usuarios SET intentos = 0, bloqueado_hasta = ? WHERE id = ?", (hasta, u["id"]))
+                    flash(f"Demasiados intentos. La cuenta quedó bloqueada {MINUTOS_BLOQUEO} minutos.")
+                    return render_template("login.html")
+                con.execute("UPDATE usuarios SET intentos = ? WHERE id = ?", (intentos, u["id"]))
         flash("Usuario o contraseña incorrectos.")
     return render_template("login.html")
 

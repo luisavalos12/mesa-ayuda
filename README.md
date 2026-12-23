@@ -78,6 +78,8 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Registro con nombre, apellidos, correo, rol y departamento
 - Usuario de acceso generado automáticamente (ej. `luis.ga`) sin duplicados
 - **Icono de perfil:** cada usuario elige el suyo desde el menú entre 12 opciones; se ve en el menú, en Usuarios y en la bitácora
+- **Bloqueo de cuenta** por 15 minutos después de 5 intentos fallidos de inicio de sesión
+- **Protección CSRF:** cada formulario lleva un token secreto de la sesión y el servidor rechaza los envíos sin él
 - Validación de formularios y protección contra redirecciones externas
 - Recuperación de contraseña por correo con enlace temporal
 
@@ -155,7 +157,7 @@ pip install pytest
 python -m pytest
 ```
 
-Son 17 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres e iconos) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
+Son 19 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres, iconos y seguridad) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 
@@ -252,6 +254,7 @@ mesa-ayuda/
 - [x] Base de conocimiento con sugerencia de solución (Gemini)
 - [x] Pruebas automáticas con GitHub Actions
 - [x] Iconos de perfil
+- [x] Bloqueo por intentos fallidos y protección CSRF
 
 ## Autor y licencia
 
