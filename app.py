@@ -257,6 +257,16 @@ def crear_tabla():
             )
         """)
         con.execute("""
+            CREATE TABLE IF NOT EXISTS notificaciones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario TEXT NOT NULL,
+                ticket_id INTEGER,
+                texto TEXT NOT NULL,
+                leida INTEGER NOT NULL DEFAULT 0,
+                creado TEXT NOT NULL
+            )
+        """)
+        con.execute("""
             CREATE TABLE IF NOT EXISTS adjuntos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ticket_id INTEGER NOT NULL,
@@ -348,10 +358,23 @@ def elegir_tecnico(con):
     return fila["nombre"] if fila else "Sin asignar"
 
 
+def notificar(con, nombre, ticket_id, texto):
+    """Agrega un aviso a la campanita de una persona."""
+    if not nombre or nombre == "Sin asignar":
+        return
+    con.execute(
+        "INSERT INTO notificaciones (usuario, ticket_id, texto, creado) VALUES (?, ?, ?, ?)",
+        (nombre, ticket_id, texto, ahora()),
+    )
+
+
 def avisar_asignacion(con, ticket_id, asignado):
-    """Manda correo al técnico cuando se le asigna un ticket."""
+    """Avisa al técnico (campanita y correo) cuando se le asigna un ticket."""
     if asignado == "Sin asignar":
         return
+    titulo = con.execute("SELECT titulo FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    if titulo and asignado != session.get("nombre"):
+        notificar(con, asignado, ticket_id, f"Se te asignó MAT-{str(ticket_id).zfill(3)}: {titulo['titulo']}")
     tecnico = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (asignado,)).fetchone()
     ticket = con.execute("SELECT titulo, prioridad FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
     if not tecnico or not ticket:
@@ -398,10 +421,11 @@ def repartir_tickets(con, tecnico, estatus):
 
 
 def avisar_usuario(con, ticket_id, asunto, mensaje):
-    """Manda correo al usuario que levantó el ticket."""
+    """Avisa al usuario que levantó el ticket (campanita y correo)."""
     ticket = con.execute("SELECT usuario, titulo FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
     if not ticket:
         return
+    notificar(con, ticket["usuario"], ticket_id, f"MAT-{str(ticket_id).zfill(3)}: {asunto}")
     dueno = con.execute("SELECT correo FROM usuarios WHERE nombre = ?", (ticket["usuario"],)).fetchone()
     if not dueno:
         return
@@ -424,7 +448,15 @@ def datos_menu():
         return {}
     with conectar() as con:
         fila = con.execute("SELECT disponibilidad, icono FROM usuarios WHERE id = ?", (session.get("usuario_id"),)).fetchone()
+        avisos = con.execute(
+            "SELECT * FROM notificaciones WHERE usuario = ? ORDER BY id DESC LIMIT 8", (session.get("nombre"),)
+        ).fetchall()
+        sin_leer = con.execute(
+            "SELECT COUNT(*) FROM notificaciones WHERE usuario = ? AND leida = 0", (session.get("nombre"),)
+        ).fetchone()[0]
     datos = {"mi_icono": fila["icono"] if fila else "🙂", "opciones_iconos": ICONOS}
+    datos["mis_avisos"] = avisos
+    datos["avisos_sin_leer"] = sin_leer
     if session.get("rol") == "tecnico":
         datos["mi_disponibilidad"] = fila["disponibilidad"] if fila else "Disponible"
         datos["opciones_disponibilidad"] = DISPONIBILIDAD
@@ -561,6 +593,32 @@ def ver_adjunto(adjunto_id):
     if session.get("rol") == "usuario" and a["usuario"] != session["nombre"]:
         abort(403)
     return send_from_directory(CARPETA_ADJUNTOS, a["archivo"], download_name=a["nombre"])
+
+
+@app.route("/aviso/<int:aviso_id>")
+@login_requerido
+def abrir_aviso(aviso_id):
+    with conectar() as con:
+        aviso = con.execute(
+            "SELECT * FROM notificaciones WHERE id = ? AND usuario = ?", (aviso_id, session["nombre"])
+        ).fetchone()
+        if aviso is None:
+            abort(404)
+        con.execute("UPDATE notificaciones SET leida = 1 WHERE id = ?", (aviso_id,))
+    if aviso["ticket_id"]:
+        return redirect(url_for("detalle", ticket_id=aviso["ticket_id"]))
+    return redirect(url_for("inicio"))
+
+
+@app.route("/avisos/leidos", methods=["POST"])
+@login_requerido
+def avisos_leidos():
+    with conectar() as con:
+        con.execute("UPDATE notificaciones SET leida = 1 WHERE usuario = ?", (session["nombre"],))
+    siguiente = request.form.get("siguiente", "")
+    if not siguiente.startswith("/") or siguiente.startswith("//"):
+        siguiente = url_for("inicio")
+    return redirect(siguiente)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -1051,7 +1109,7 @@ def comentar(ticket_id):
         return redirect(url_for("detalle", ticket_id=ticket_id))
     with conectar() as con:
         existe = con.execute(
-            "SELECT id, usuario FROM tickets WHERE id = ?", (ticket_id,)
+            "SELECT id, usuario, asignado FROM tickets WHERE id = ?", (ticket_id,)
         ).fetchone()
         if existe is None:
             abort(404)
@@ -1064,6 +1122,10 @@ def comentar(ticket_id):
         # Si comenta alguien más, se le avisa al dueño del ticket
         if existe["usuario"] != session["nombre"]:
             avisar_usuario(con, ticket_id, "nuevo comentario", f"{session['nombre']} escribió:\n{texto}")
+        # Si comenta el dueño, se le avisa al técnico asignado
+        elif existe["asignado"] != session["nombre"]:
+            notificar(con, existe["asignado"], ticket_id,
+                      f"MAT-{str(ticket_id).zfill(3)}: {session['nombre']} comentó")
     return redirect(url_for("detalle", ticket_id=ticket_id))
 
 
@@ -1182,6 +1244,7 @@ def eliminar(ticket_id):
             if os.path.exists(ruta):
                 os.remove(ruta)
         con.execute("DELETE FROM adjuntos WHERE ticket_id = ?", (ticket_id,))
+        con.execute("DELETE FROM notificaciones WHERE ticket_id = ?", (ticket_id,))
         con.execute("DELETE FROM comentarios WHERE ticket_id = ?", (ticket_id,))
         con.execute("DELETE FROM tickets WHERE id = ?", (ticket_id,))
     flash("Ticket eliminado.")

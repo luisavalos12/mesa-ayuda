@@ -50,6 +50,30 @@
       {% endif %}
       {% endif %}
       <div class="dropdown me-2">
+        <button class="btn btn-outline-light btn-sm position-relative" type="button" data-bs-toggle="dropdown" title="Avisos">
+          <i class="bi bi-bell{% if avisos_sin_leer %}-fill{% endif %}"></i>
+          {% if avisos_sin_leer %}<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ avisos_sin_leer }}</span>{% endif %}
+        </button>
+        <div class="dropdown-menu dropdown-menu-end p-0" style="width: 20rem;">
+          <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+            <strong>Avisos</strong>
+            {% if avisos_sin_leer %}
+            <form method="post" action="{{ url_for('avisos_leidos') }}">
+              <input type="hidden" name="siguiente" value="{{ request.path }}">
+              <button class="btn btn-link btn-sm p-0">Marcar todo como leído</button>
+            </form>
+            {% endif %}
+          </div>
+          {% for a in mis_avisos %}
+          <a class="dropdown-item text-wrap py-2 {% if not a['leida'] %}fw-semibold bg-light{% endif %}" href="{{ url_for('abrir_aviso', aviso_id=a['id']) }}">
+            {{ a['texto'] }}<br><small class="text-muted fw-normal">{{ a['creado'] }}</small>
+          </a>
+          {% else %}
+          <p class="text-muted px-3 py-2 mb-0">No tienes avisos.</p>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="dropdown me-2">
         <button class="btn btn-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" title="Cambiar icono">
           <span class="fs-5">{{ mi_icono }}</span>
         </button>
