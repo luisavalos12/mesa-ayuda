@@ -161,6 +161,25 @@
     </div>
     {% endif %}
 
+    <div class="bg-white p-4 shadow-sm rounded mb-4">
+      <h2 class="h5 mb-3"><i class="bi bi-paperclip"></i> Adjuntos</h2>
+      {% for a in adjuntos %}
+      <div class="mb-2">
+        {% if a['nombre'].rsplit('.', 1)[-1].lower() in ('png', 'jpg', 'jpeg', 'gif') %}
+        <a href="{{ url_for('ver_adjunto', adjunto_id=a['id']) }}" target="_blank"><img src="{{ url_for('ver_adjunto', adjunto_id=a['id']) }}" alt="{{ a['nombre'] }}" class="img-thumbnail" style="max-height: 160px;"></a><br>
+        {% endif %}
+        <a href="{{ url_for('ver_adjunto', adjunto_id=a['id']) }}" target="_blank">{{ a['nombre'] }}</a>
+        <small class="text-muted">· {{ a['autor'] }} · {{ a['creado'] }}</small>
+      </div>
+      {% else %}
+      <p class="text-muted">Sin archivos adjuntos.</p>
+      {% endfor %}
+      <form method="post" action="{{ url_for('adjuntar', ticket_id=ticket['id']) }}" enctype="multipart/form-data" class="d-flex gap-2 mt-3">
+        <input type="file" name="adjunto" class="form-control" accept=".png,.jpg,.jpeg,.gif,.pdf,.txt,.log" required>
+        <button class="btn btn-outline-primary text-nowrap">Adjuntar</button>
+      </form>
+    </div>
+
     <div class="bg-white p-4 shadow-sm rounded">
       <h2 class="h5 mb-3">Bitácora</h2>
       {% for c in comentarios %}

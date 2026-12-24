@@ -11,7 +11,8 @@ import json
 import urllib.request
 import smtplib
 from email.message import EmailMessage
-from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response
+from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, Response, send_from_directory
+from werkzeug.utils import secure_filename
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -24,6 +25,9 @@ app.config["CSRF"] = True       # las pruebas lo apagan, salvo la prueba de CSRF
 MAX_INTENTOS = 5                # intentos fallidos antes de bloquear la cuenta
 MINUTOS_BLOQUEO = 15
 DB = "tickets.db"
+CARPETA_ADJUNTOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adjuntos")
+EXTENSIONES = {"png", "jpg", "jpeg", "gif", "pdf", "txt", "log"}
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024   # 5 MB por envío
 ESTADOS = ["Abierto", "En proceso", "Resuelto", "Cerrado"]
 CATEGORIAS = ["Hardware", "Software", "Red", "Cuentas y accesos", "Otro"]
 PRIORIDADES = ["Baja", "Media", "Alta"]
@@ -253,6 +257,16 @@ def crear_tabla():
             )
         """)
         con.execute("""
+            CREATE TABLE IF NOT EXISTS adjuntos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticket_id INTEGER NOT NULL,
+                nombre TEXT NOT NULL,
+                archivo TEXT NOT NULL,
+                autor TEXT NOT NULL,
+                creado TEXT NOT NULL
+            )
+        """)
+        con.execute("""
             CREATE TABLE IF NOT EXISTS articulos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
@@ -457,6 +471,36 @@ def cambiar_disponibilidad():
 crear_tabla()
 
 
+# --- Adjuntos ---
+
+def guardar_adjunto(con, ticket_id, archivo):
+    """Guarda una captura o archivo del ticket. Regresa un mensaje de error o None."""
+    if not archivo or not archivo.filename:
+        return None
+    nombre = secure_filename(archivo.filename) or "archivo"
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
+    if extension not in EXTENSIONES:
+        return "Tipo de archivo no permitido. Usa imagen (png, jpg, gif), pdf, txt o log."
+    os.makedirs(CARPETA_ADJUNTOS, exist_ok=True)
+    guardado = f"{ticket_id}_{secrets.token_hex(4)}_{nombre}"
+    archivo.save(os.path.join(CARPETA_ADJUNTOS, guardado))
+    con.execute(
+        "INSERT INTO adjuntos (ticket_id, nombre, archivo, autor, creado) VALUES (?, ?, ?, ?, ?)",
+        (ticket_id, nombre, guardado, session["nombre"], ahora()),
+    )
+    con.execute(
+        "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+        (ticket_id, session["nombre"], f"📎 Adjuntó {nombre}", ahora()),
+    )
+    return None
+
+
+@app.errorhandler(413)
+def archivo_muy_grande(error):
+    flash("El archivo pesa más de 5 MB.")
+    return redirect(request.referrer or url_for("inicio"))
+
+
 # --- Protección CSRF ---
 # Cada sesión tiene un token secreto. Todos los formularios POST lo llevan escondido
 # y el servidor rechaza cualquier POST que no traiga el mismo token.
@@ -485,6 +529,38 @@ def agregar_token_a_formularios(respuesta):
             html = re.sub(r'(<form[^>]*method=["\']post["\'][^>]*>)', r"\1" + campo, html, flags=re.IGNORECASE)
             respuesta.set_data(html)
     return respuesta
+
+
+@app.route("/ticket/<int:ticket_id>/adjuntar", methods=["POST"])
+@login_requerido
+def adjuntar(ticket_id):
+    with conectar() as con:
+        ticket = con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        if ticket is None:
+            abort(404)
+        if session.get("rol") == "usuario" and ticket["usuario"] != session["nombre"]:
+            abort(403)
+        if not request.files.get("adjunto") or not request.files["adjunto"].filename:
+            flash("Elige un archivo para adjuntar.")
+        else:
+            error = guardar_adjunto(con, ticket_id, request.files["adjunto"])
+            flash(error or "Archivo adjuntado.")
+    return redirect(url_for("detalle", ticket_id=ticket_id))
+
+
+@app.route("/adjunto/<int:adjunto_id>")
+@login_requerido
+def ver_adjunto(adjunto_id):
+    with conectar() as con:
+        a = con.execute(
+            "SELECT a.archivo, a.nombre, t.usuario FROM adjuntos a JOIN tickets t ON t.id = a.ticket_id WHERE a.id = ?",
+            (adjunto_id,),
+        ).fetchone()
+    if a is None:
+        abort(404)
+    if session.get("rol") == "usuario" and a["usuario"] != session["nombre"]:
+        abort(403)
+    return send_from_directory(CARPETA_ADJUNTOS, a["archivo"], download_name=a["nombre"])
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -849,6 +925,9 @@ def nuevo():
                 (ticket_id, "Sistema", texto, ahora()),
             )
             avisar_asignacion(con, ticket_id, asignado)
+            error = guardar_adjunto(con, ticket_id, request.files.get("adjunto"))
+        if error:
+            flash("El ticket se creó, pero el archivo no se adjuntó. " + error)
         if session.get("rol") == "usuario":
             flash("Ticket creado. Ya lo tiene un técnico." if asignado != "Sin asignar" else "Ticket creado. En breve un técnico lo tomará.")
             return redirect(url_for("mis_tickets"))
@@ -870,6 +949,7 @@ def detalle(ticket_id):
             "SELECT * FROM comentarios WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ).fetchall()
         iconos = {f["nombre"]: f["icono"] for f in con.execute("SELECT nombre, icono FROM usuarios")}
+        adjuntos = con.execute("SELECT * FROM adjuntos WHERE ticket_id = ? ORDER BY id", (ticket_id,)).fetchall()
         relacionados = []
         if session.get("rol") in ("tecnico", "admin"):
             relacionados = articulos_relacionados(con, ticket["titulo"], ticket["descripcion"], ticket["categoria"])
@@ -890,6 +970,7 @@ def detalle(ticket_id):
         relacionados=relacionados,
         categorias=CATEGORIAS,
         iconos=iconos,
+        adjuntos=adjuntos,
     )
 
 
@@ -1096,6 +1177,11 @@ def eliminar(ticket_id):
         ticket = con.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if ticket is None:
             abort(404)
+        for a in con.execute("SELECT archivo FROM adjuntos WHERE ticket_id = ?", (ticket_id,)).fetchall():
+            ruta = os.path.join(CARPETA_ADJUNTOS, a["archivo"])
+            if os.path.exists(ruta):
+                os.remove(ruta)
+        con.execute("DELETE FROM adjuntos WHERE ticket_id = ?", (ticket_id,))
         con.execute("DELETE FROM comentarios WHERE ticket_id = ?", (ticket_id,))
         con.execute("DELETE FROM tickets WHERE id = ?", (ticket_id,))
     flash("Ticket eliminado.")
