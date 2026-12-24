@@ -1,4 +1,5 @@
 """Pruebas automáticas de la Mesa de Ayuda TI. Se corren con: python -m pytest"""
+import io
 import os
 import sys
 
@@ -15,6 +16,7 @@ import app as mesa
 def cliente(tmp_path):
     """Base de datos nueva y vacía para cada prueba."""
     mesa.DB = str(tmp_path / "prueba.db")
+    mesa.CARPETA_ADJUNTOS = str(tmp_path / "adjuntos")
     mesa.app.config["TESTING"] = True
     mesa.app.config["CSRF"] = False   # se prueba aparte en test_post_sin_token_se_rechaza
     mesa.crear_tabla()
@@ -214,3 +216,25 @@ def test_post_sin_token_se_rechaza(cliente):
     token = pagina.split('name="csrf_token" value="')[1].split('"')[0]
     respuesta = cliente.post("/login", data={"usuario": "ana", "password": "clave123", "csrf_token": token})
     assert respuesta.status_code == 302
+
+# --- Adjuntos ---
+
+def test_adjuntar_y_ver_captura(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    cliente.post("/ticket/1/adjuntar", data={"adjunto": (io.BytesIO(b"error 0x0001"), "error.txt")},
+                 content_type="multipart/form-data")
+    respuesta = cliente.get("/adjunto/1")
+    assert respuesta.status_code == 200 and respuesta.data == b"error 0x0001"
+    cliente.get("/logout")
+    entrar(cliente, "beto")
+    assert cliente.get("/adjunto/1").status_code == 403
+
+
+def test_no_se_aceptan_ejecutables(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    cliente.post("/ticket/1/adjuntar", data={"adjunto": (io.BytesIO(b"MZ"), "virus.exe")},
+                 content_type="multipart/form-data")
+    with mesa.conectar() as con:
+        assert con.execute("SELECT COUNT(*) FROM adjuntos").fetchone()[0] == 0

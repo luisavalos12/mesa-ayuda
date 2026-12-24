@@ -36,6 +36,7 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - **Escalamiento** desde el propio ticket a Nivel 2 o a otro departamento, con motivo obligatorio que queda en la bitácora
 - Cada ticket muestra su área y nivel de soporte (Nivel 1 por defecto)
 - Edición y eliminación de tickets
+- **Adjuntos:** capturas o archivos (imagen, PDF, txt o log, máximo 5 MB) al crear el ticket o después; las imágenes se ven en miniatura y solo los ve quien tiene acceso al ticket
 - Bitácora de comentarios firmada con el usuario en sesión
 - Registro automático de cada cambio de estado o asignación
 
@@ -157,7 +158,7 @@ pip install pytest
 python -m pytest
 ```
 
-Son 19 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres, iconos y seguridad) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
+Son 21 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres, iconos, seguridad y adjuntos) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 
@@ -229,6 +230,7 @@ mesa-ayuda/
 │   ├── registro.html       # Alta de usuarios (admin)
 │   ├── usuarios.html       # Lista de usuarios con estatus de técnicos (admin)
 │   └── editar_usuario.html # Edición de usuarios (admin)
+├── adjuntos/               # Archivos de los tickets (no se sube a GitHub)
 └── docs/                   # Capturas
 ```
 
@@ -255,6 +257,7 @@ mesa-ayuda/
 - [x] Pruebas automáticas con GitHub Actions
 - [x] Iconos de perfil
 - [x] Bloqueo por intentos fallidos y protección CSRF
+- [x] Adjuntos en tickets
 
 ## Autor y licencia
 
