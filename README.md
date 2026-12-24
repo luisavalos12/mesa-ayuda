@@ -212,7 +212,7 @@ mesa-ayuda/
 ├── hacer_maestro.py        # Convierte una cuenta en admin (maestro)
 ├── MesaAyudaTI.spec        # Configuración de PyInstaller
 ├── requirements.txt        # Dependencias
-├── LICENSE                 # Licencia MIT
+├── LICENSE                 # Derechos de autor
 ├── tests/test_app.py       # Pruebas automáticas (pytest)
 ├── .github/workflows/      # GitHub Actions corre las pruebas en cada push
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
@@ -266,4 +266,4 @@ mesa-ayuda/
 **Luis Jorge García Avalos** · Soporte TI y Redes  
 LinkedIn: https://www.linkedin.com/in/luis-avalos1204
 
-© 2026 Luis Jorge García Avalos. Proyecto bajo licencia MIT; consulta el archivo [LICENSE](LICENSE).
+© 2026 Luis Jorge García Avalos. Todos los derechos reservados. Puedes consultar el código y probar la demo, pero no copiarlo, modificarlo ni usarlo sin permiso del autor; consulta el archivo [LICENSE](LICENSE).
