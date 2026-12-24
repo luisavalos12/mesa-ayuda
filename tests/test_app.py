@@ -238,3 +238,35 @@ def test_no_se_aceptan_ejecutables(cliente):
                  content_type="multipart/form-data")
     with mesa.conectar() as con:
         assert con.execute("SELECT COUNT(*) FROM adjuntos").fetchone()[0] == 0
+
+# --- Campanita de avisos ---
+
+def avisos(nombre):
+    with mesa.conectar() as con:
+        return con.execute("SELECT * FROM notificaciones WHERE usuario = ? ORDER BY id", (nombre,)).fetchall()
+
+
+def test_tecnico_recibe_aviso_al_asignarle_ticket(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    tecnico = ticket()["asignado"]
+    assert len(avisos(tecnico)) == 1 and "MAT-001" in avisos(tecnico)[0]["texto"]
+
+
+def test_usuario_recibe_aviso_y_lo_marca_leido(cliente):
+    entrar(cliente, "ana")
+    crear_ticket(cliente)
+    tecnico = ticket()["asignado"]
+    cliente.get("/logout")
+    entrar(cliente, tecnico.lower())
+    cambiar_estado(cliente, "En proceso")
+    cliente.get("/logout")
+    entrar(cliente, "ana")
+    aviso = avisos("Ana")[0]
+    assert aviso["leida"] == 0
+    assert cliente.get(f"/aviso/{aviso['id']}").status_code == 302
+    assert avisos("Ana")[0]["leida"] == 1
+    cliente.get("/logout")
+    entrar(cliente, "beto")
+    assert cliente.get(f"/aviso/{aviso['id']}").status_code == 404
+

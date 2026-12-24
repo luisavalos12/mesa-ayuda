@@ -33,6 +33,7 @@ Cada rol tiene su propio menú: el técnico y el admin entran directo a la tabla
 - Solo el admin puede reasignar; al elegir técnico ve el estatus de cada uno
 - Aviso por correo al técnico cuando se le asigna un ticket
 - **Aviso por correo al usuario** cuando su ticket cambia de estado o cuando alguien más le agrega un comentario
+- **Campanita de avisos** en el menú: muestra cuántos avisos sin leer tienes (ticket asignado, cambio de estado, comentario nuevo); al abrir uno te lleva al ticket y se marca como leído
 - **Escalamiento** desde el propio ticket a Nivel 2 o a otro departamento, con motivo obligatorio que queda en la bitácora
 - Cada ticket muestra su área y nivel de soporte (Nivel 1 por defecto)
 - Edición y eliminación de tickets
@@ -158,7 +159,7 @@ pip install pytest
 python -m pytest
 ```
 
-Son 21 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres, iconos, seguridad y adjuntos) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
+Son 23 pruebas (sesión y permisos, asignación, disponibilidad, encuesta, base de conocimiento, nombres, iconos, seguridad, adjuntos y avisos) que usan una base de datos temporal. GitHub Actions las corre solo en cada push.
 
 ### Opción 3: servidor Linux propio (producción)
 
@@ -216,7 +217,7 @@ mesa-ayuda/
 ├── .github/workflows/      # GitHub Actions corre las pruebas en cada push
 ├── dist/MesaAyudaTI.exe    # Ejecutable para Windows
 ├── templates/
-│   ├── _menu.html          # Menú superior según el rol
+│   ├── _menu.html          # Menú superior según el rol, con campanita de avisos
 │   ├── login.html          # Inicio de sesión
 │   ├── index.html          # Tarjetas, filtros y tabla de tickets
 │   ├── desempeno.html      # Desempeño por técnico, gráficas y CSV (admin)
@@ -258,6 +259,7 @@ mesa-ayuda/
 - [x] Iconos de perfil
 - [x] Bloqueo por intentos fallidos y protección CSRF
 - [x] Adjuntos en tickets
+- [x] Campanita de avisos
 
 ## Autor y licencia
 
