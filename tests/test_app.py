@@ -270,3 +270,31 @@ def test_usuario_recibe_aviso_y_lo_marca_leido(cliente):
     entrar(cliente, "beto")
     assert cliente.get(f"/aviso/{aviso['id']}").status_code == 404
 
+
+
+# --- API para el Monitor de Red ---
+
+def api_ticket(cliente, token="clave-monitor", **datos):
+    cuerpo = {"titulo": "Caído: Servidor web", "descripcion": "No responde por HTTP"}
+    cuerpo.update(datos)
+    return cliente.post("/api/tickets", json=cuerpo, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_api_sin_token_se_rechaza(cliente, monkeypatch):
+    monkeypatch.setenv("MONITOR_TOKEN", "clave-monitor")
+    r = api_ticket(cliente, token="otra")
+    assert r.status_code == 401
+    assert ticket() is None
+
+
+def test_api_crea_ticket_y_no_duplica(cliente, monkeypatch):
+    monkeypatch.setenv("MONITOR_TOKEN", "clave-monitor")
+    mesa.app.config["CSRF"] = True   # la API no usa formularios, no debe pedir csrf
+    r = api_ticket(cliente)
+    assert r.status_code == 201 and r.get_json()["nuevo"]
+    t = ticket(1)
+    assert t["usuario"] == "Monitor de Red" and t["categoria"] == "Red" and t["prioridad"] == "Alta"
+    assert t["asignado"] in ("Mario", "Lucia")
+    r = api_ticket(cliente)
+    assert r.status_code == 200 and r.get_json() == {"id": 1, "asignado": t["asignado"], "nuevo": False}
+    

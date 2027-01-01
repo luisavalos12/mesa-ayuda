@@ -545,6 +545,8 @@ def token_csrf():
 
 @app.before_request
 def revisar_csrf():
+    if request.path.startswith("/api/"):
+        return  # la API usa token propio, no formularios
     if request.method == "POST" and app.config.get("CSRF"):
         enviado = request.form.get("csrf_token", "")
         if not enviado or not secrets.compare_digest(enviado, session.get("csrf", "")):
@@ -992,6 +994,49 @@ def nuevo():
         return redirect(url_for("inicio"))
     return render_template("nuevo.html")
 
+
+
+@app.route("/api/tickets", methods=["POST"])
+def api_crear_ticket():
+    """Crea un ticket desde otro sistema (por ejemplo, el Monitor de Red).
+    Pide el encabezado Authorization: Bearer <MONITOR_TOKEN>."""
+    token = os.environ.get("MONITOR_TOKEN", "")
+    enviado = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not token or not secrets.compare_digest(enviado, token):
+        return {"error": "Token no válido."}, 401
+    datos = request.get_json(silent=True) or {}
+    titulo = str(datos.get("titulo", "")).strip()[:200]
+    descripcion = str(datos.get("descripcion", "")).strip()[:2000]
+    categoria = datos.get("categoria", "Red")
+    prioridad = datos.get("prioridad", "Alta")
+    if not titulo or not descripcion:
+        return {"error": "Faltan título y descripción."}, 400
+    if categoria not in CATEGORIAS or prioridad not in PRIORIDADES:
+        return {"error": "Categoría o prioridad no válida."}, 400
+    with conectar() as con:
+        # Si ya hay un ticket abierto con el mismo título, no se duplica
+        existente = con.execute(
+            "SELECT id, asignado FROM tickets WHERE titulo = ? AND estado IN ('Abierto', 'En proceso')",
+            (titulo,),
+        ).fetchone()
+        if existente:
+            return {"id": existente["id"], "asignado": existente["asignado"], "nuevo": False}, 200
+        asignado = elegir_tecnico(con)
+        cursor = con.execute(
+            "INSERT INTO tickets (titulo, descripcion, usuario, categoria, prioridad, asignado, creado) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (titulo, descripcion, "Monitor de Red", categoria, prioridad, asignado, ahora()),
+        )
+        ticket_id = cursor.lastrowid
+        texto = ("Creado automáticamente por el Monitor de Red. "
+                 + ("No había técnicos disponibles; el ticket quedó sin asignar." if asignado == "Sin asignar"
+                    else f"Asignado automáticamente a {asignado}."))
+        con.execute(
+            "INSERT INTO comentarios (ticket_id, autor, texto, creado) VALUES (?, ?, ?, ?)",
+            (ticket_id, "Sistema", texto, ahora()),
+        )
+        avisar_asignacion(con, ticket_id, asignado)
+    return {"id": ticket_id, "asignado": asignado, "nuevo": True}, 201
 
 
 @app.route("/ticket/<int:ticket_id>")
